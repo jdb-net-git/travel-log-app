@@ -66,6 +66,7 @@
     if (action === "export-text") exportTextFile();
     if (action === "backup") showBackupChoice();
     if (action === "create-backup") createBackupFile();
+    if (action === "save-ready-download") saveReadyDownload();
     if (action === "choose-restore-file") chooseRestoreFile();
     if (action === "confirm-restore-backup") restoreBackupFile();
     if (action === "open-attachment") openAttachment(control, event);
@@ -497,18 +498,50 @@
     var filename = "travel-log-backup-" +
       (tripName ? slugForFilename(tripName) + "-" : "") +
       today() + ".json";
+    var plain = new Blob([json], { type: "application/json;charset=utf-8" });
     if (window.CompressionStream) {
       compressText(json).then(function (blob) {
-        downloadBlob(blob, filename + ".gz");
-        closeModal();
+        deliverDownload(blob, filename + ".gz");
       }).catch(function () {
-        downloadBlob(new Blob([json], { type: "application/json;charset=utf-8" }), filename);
-        closeModal();
+        deliverDownload(plain, filename);
       });
     } else {
-      downloadBlob(new Blob([json], { type: "application/json;charset=utf-8" }), filename);
-      closeModal();
+      deliverDownload(plain, filename);
     }
+  }
+
+  // Gzip finishes after the tap. Safari and Firefox drop a programmatic
+  // download once that user gesture expires, and they do it without an error.
+  function gestureAllowsDownload() {
+    try {
+      if (!navigator.userActivation) return true;
+      return navigator.userActivation.isActive !== false;
+    } catch (error) {
+      return true;
+    }
+  }
+
+  function deliverDownload(blob, filename) {
+    if (!gestureAllowsDownload()) {
+      showModal(
+        '<section class="modal"><h2>Backup Ready</h2><p class="description">The backup file is ready. Save it now so this copy is stored on the device.</p><div class="modal-actions"><button type="button" data-action="save-ready-download">Save Backup</button><button type="button" data-action="close-modal">Close</button></div></section>'
+      );
+      window.pendingDownloadBlob = blob;
+      window.pendingDownloadFilename = filename;
+      return;
+    }
+    downloadBlob(blob, filename);
+    closeModal();
+  }
+
+  function saveReadyDownload() {
+    var blob = window.pendingDownloadBlob;
+    var filename = window.pendingDownloadFilename || "travel-log-backup.json";
+    window.pendingDownloadBlob = null;
+    window.pendingDownloadFilename = "";
+    if (!blob) return;
+    downloadBlob(blob, filename);
+    closeModal();
   }
 
   function chooseRestoreFile() {
@@ -1147,8 +1180,10 @@
   }
 
   function closeModal() {
+    window.pendingDownloadBlob = null;
+    window.pendingDownloadFilename = "";
     var modal = document.querySelector(".modal-backdrop");
-    if (modal) modal.parentNode.removeChild(modal);
+    if (modal && modal.parentNode) modal.parentNode.removeChild(modal);
   }
 
   function showMessage(title, message) {
@@ -1478,10 +1513,12 @@
     link.download = filename;
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
+    // Keep the anchor and blob URL alive long enough for a large backup to
+    // start. Removing either immediately can cancel the download.
     setTimeout(function () {
+      if (link.parentNode) link.parentNode.removeChild(link);
       URL.revokeObjectURL(url);
-    }, 500);
+    }, 60000);
   }
 
   function today() {
