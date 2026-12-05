@@ -226,6 +226,16 @@ draftRequest.value = "";
 api.applyAddTripDraft(draftModal);
 assert(draftRequest.value === "" && draftReply.value === "May 3 at 1:50 PM fly from LAX", "Closing Add Trip drops the saved description");
 
+api.setEntries([
+  { id: "z", trip: "Zurich Trip", date: "2027-01-01", time: "", location: "Z", description: "Early", notes: "", attachments: [], links: [] },
+  { id: "a", trip: "Alaska Trip", date: "2027-06-01", time: "", location: "A", description: "Later", notes: "", attachments: [], links: [] }
+]);
+assert(api.defaultTripName() === "Zurich Trip", "Add Event starts on the first trip");
+api.rememberTripChoice("Alaska Trip");
+assert(api.defaultTripName() === "Alaska Trip", "The chosen trip stays the default");
+api.rememberTripChoice("Gone Trip");
+assert(api.defaultTripName() === "Zurich Trip", "A missing trip falls back to the first trip");
+
 if (failures) {
   console.error(failures + " failed");
   process.exit(1);

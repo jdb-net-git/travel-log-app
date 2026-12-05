@@ -15,6 +15,7 @@
   var queuedClicks = [];
   var modalActionId = 0;
   var addTripDraft = null;
+  var preferredTrip = "";
   var applyLocked = false;
   var saveQueue = Promise.resolve(true);
 
@@ -163,7 +164,10 @@
     if (!event.target || event.target.name !== "tripPicker") return;
     var modal = event.target.closest(".modal");
     var tripInput = modal ? modal.querySelector('[name="trip"]') : null;
-    if (tripInput && event.target.value) tripInput.value = event.target.value;
+    if (tripInput && event.target.value) {
+      tripInput.value = event.target.value;
+      rememberTripChoice(event.target.value);
+    }
   }
 
   function render() {
@@ -197,6 +201,7 @@
 
   function showForm(id) {
     var editing = findEntry(id);
+    var tripName = editing ? editing.trip : defaultTripName();
     var formId = "entry-form-" + createId();
     // Date and time inputs clear values they do not consider valid, and Save would then store today or a blank time.
     var dateField = dateFieldFor(editing && editing.date);
@@ -207,8 +212,8 @@
         '</h2><input name="entryId" type="hidden" value="' +
         esc(editing ? editing.id : "") +
         '"><div class="trip-picker-grid"><div class="field"><label for="' + formId + '-trip">Trip</label><input id="' + formId + '-trip" name="trip" value="' +
-        esc(editing ? editing.trip : "Spain 2027 Trip") +
-        '"></div>' + renderTripPicker(formId, editing ? editing.trip : "Spain 2027 Trip") + '</div><div class="field"><label for="' + formId + '-location">Location</label><input id="' + formId + '-location" name="location" placeholder="Madrid" value="' +
+        esc(tripName) +
+        '"></div>' + renderTripPicker(formId, tripName) + '</div><div class="field"><label for="' + formId + '-location">Location</label><input id="' + formId + '-location" name="location" placeholder="Madrid" value="' +
         esc(editing ? editing.location : "") +
         '"></div><div class="compact-grid"><div class="field"><label for="' + formId + '-date">Date</label><input id="' + formId + '-date" name="date" type="' +
         dateField.type + '" value="' +
@@ -605,6 +610,7 @@
         });
       } else {
         entries.push(next);
+        rememberTripChoice(trip);
       }
       return persistAndRender();
     }, function () {
@@ -1670,6 +1676,21 @@
     return '<div class="link-grid"><div class="field"><label for="' + formId + '-link-label">Link label</label><input id="' + formId + '-link-label" name="linkLabel" placeholder="Tickets"></div><div class="field"><label for="' + formId + '-link-url">Link URL</label><input id="' + formId + '-link-url" name="linkUrl" type="url" placeholder="https://"></div></div>';
   }
 
+  function firstTripName() {
+    var groups = tripGroupsForRender(entries, false);
+    return groups.length ? groups[0][0] : "";
+  }
+
+  function defaultTripName() {
+    if (preferredTrip && knownTripNames().indexOf(preferredTrip) !== -1) return preferredTrip;
+    return firstTripName();
+  }
+
+  function rememberTripChoice(name) {
+    var trip = String(name || "").trim();
+    if (trip) preferredTrip = trip;
+  }
+
   function renderTripPicker(formId, selectedTrip) {
     var trips = unique(entries.map(function (entry) {
       return entry.trip || "";
@@ -1772,7 +1793,7 @@
       "- Events sorted by date inside each trip",
       "- Compact one-line event display",
       "- Add and edit events",
-      "- Add events with a Trip field that supports both typed text and a visible existing-trip dropdown",
+      "- Add events with a Trip field that supports both typed text and a visible existing-trip dropdown. Add Event starts on the first trip, then keeps the last trip you pick",
       "- Add one or more file attachments or links to events",
       "- Add trip-level attachments or links from the trip edit screen",
       "- Delete links and attachments from the event or trip edit screen",
@@ -1852,7 +1873,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=68\" defer></script>",
+      "<script src=\"./travel-log.js?v=69\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -2681,6 +2702,8 @@
     };
     testHost.TRAVEL_LOG_TEST_HOOKS.applyAddTripDraft = applyAddTripDraft;
     testHost.TRAVEL_LOG_TEST_HOOKS.clearAddTripDraft = function () { addTripDraft = null; };
+    testHost.TRAVEL_LOG_TEST_HOOKS.defaultTripName = defaultTripName;
+    testHost.TRAVEL_LOG_TEST_HOOKS.rememberTripChoice = rememberTripChoice;
     testHost.TRAVEL_LOG_TEST_HOOKS.descriptionSearchText = descriptionSearchText;
     testHost.TRAVEL_LOG_TEST_HOOKS.tripPrompt = tripPrompt;
     testHost.TRAVEL_LOG_TEST_HOOKS.prepareAiItinerary = prepareAiItinerary;
