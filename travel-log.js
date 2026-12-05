@@ -102,6 +102,9 @@
     }
     if (action === "add") showForm();
     if (action === "settings") showSettings();
+    if (action === "add-trip") showAddTrip();
+    if (action === "ask-ai-trip") askAiTrip(event);
+    if (action === "create-ai-trip") createAiTrip(event);
     if (action === "readme") showReadme();
     if (action === "clear-all") showClearAll();
     if (action === "confirm-clear-all") confirmClearAll(event);
@@ -248,17 +251,82 @@
 
   function showSettings() {
     showModal(
-      '<section class="modal"><h2>Settings</h2><div class="field"><label for="description-search-method">Description Link Search</label><select id="description-search-method" name="descriptionSearchMethod">' +
+      '<section class="modal"><h2>Settings</h2><div class="field"><label for="description-search-method">AI search</label><select id="description-search-method" name="descriptionSearchMethod">' +
         searchMethodOption("chatgpt", "ChatGPT") +
         searchMethodOption("grok", "Grok") +
         searchMethodOption("gemini", "Gemini") +
+        searchMethodOption("claude", "Claude") +
         searchMethodOption("google", "Google Search") +
-        '</select></div><div class="modal-actions"><button type="button" data-action="save-settings">Save</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
+        '</select><p class="description">Used for description links and Add Trip.</p></div><div class="modal-actions"><button type="button" data-action="save-settings">Save</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
     );
   }
 
   function searchMethodOption(value, label) {
     return '<option value="' + esc(value) + '"' + (appSettings.descriptionSearchMethod === value ? " selected" : "") + ">" + esc(label) + "</option>";
+  }
+
+  function showAddTrip() {
+    var name = searchMethodLabel(normalizeSettings(appSettings).descriptionSearchMethod);
+    showModal(
+      '<section class="modal add-trip-modal"><h2>Add Trip</h2><p class="description">Ask ' +
+        esc(name) +
+        ' for an itinerary, then paste the reply below. The AI is the one chosen in Settings.</p><div class="field"><label for="add-trip-request">Trip description</label><textarea id="add-trip-request" name="tripRequest" rows="5" placeholder="Spain 2027 Trip, May 3 to May 11. Fly LAX to Madrid on May 3 at 1:50 PM. Stay at the Radisson, then the train to Bilbao on May 6 at 10:00 AM. Fly home May 11."></textarea></div><p class="description">Include a trip name and year, the start date and how many days, cities in visit order, flight or train times with AM or PM, hotel names and nights, and anything not booked yet.</p><div class="modal-actions"><button type="button" data-action="ask-ai-trip">Ask ' +
+        esc(name) +
+        '</button></div><div class="field"><label for="add-trip-reply">Itinerary from ' +
+        esc(name) +
+        '</label><textarea id="add-trip-reply" name="tripReply" rows="6" placeholder="Paste the itinerary lines here"></textarea></div><p class="description add-trip-error" hidden>No dated events were found. Paste the itinerary lines, with a trip name and dates.</p><div class="modal-actions"><button type="button" data-action="create-ai-trip">Add trip</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
+    );
+  }
+
+  function askAiTrip(event) {
+    var modal = event.target.closest(".modal");
+    if (!modal) return;
+    var requestField = modal.querySelector('[name="tripRequest"]');
+    var request = requestField.value.trim();
+    if (!request) {
+      requestField.focus();
+      return;
+    }
+    var method = normalizeSettings(appSettings).descriptionSearchMethod;
+    window.open(aiSearchUrl(method, tripPrompt(request)), "_blank", "noopener,noreferrer");
+  }
+
+  function createAiTrip(event) {
+    var modal = event.target.closest(".modal");
+    if (!modal) return;
+    var reply = modal.querySelector('[name="tripReply"]').value.trim();
+    var request = modal.querySelector('[name="tripRequest"]').value.trim();
+    var imported = parseFreeformEvents(prepareAiItinerary(reply || request));
+    if (!imported.length) {
+      modal.querySelector(".add-trip-error").hidden = false;
+      modal.querySelector(reply ? '[name="tripReply"]' : '[name="tripRequest"]').focus();
+      return;
+    }
+    entries = entries.concat(imported);
+    persistAndRender();
+  }
+
+  function searchMethodLabel(method) {
+    if (method === "grok") return "Grok";
+    if (method === "gemini") return "Gemini";
+    if (method === "google") return "Google";
+    if (method === "claude") return "Claude";
+    return "ChatGPT";
+  }
+
+  function tripPrompt(description) {
+    return [
+      "Create a travel itinerary I can import. Reply with only the itinerary lines, no bullets and no commentary.",
+      "First line: the trip name, including a 4-digit year, such as Spain 2027 Trip.",
+      "Then one event per line, exactly:",
+      "YYYY-MM-DD | Time: HH:MM | Location: City | Description: What happens | Notes: optional detail",
+      "Use 24-hour HH:MM. Omit Time when there is no clock time.",
+      "Split a route into two lines, one for departure and one for arrival.",
+      "Keep hotels, flights, and anything not booked.",
+      "",
+      "Trip request:",
+      String(description || "").trim()
+    ].join("\n");
   }
 
   function saveSettings(event) {
@@ -971,6 +1039,23 @@
     return parsed;
   }
 
+  function prepareAiItinerary(text) {
+    var lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/);
+    for (var i = 0; i < lines.length; i += 1) {
+      if (lineLooksLikeItinerary(lines[i])) return lines.slice(i).join("\n");
+    }
+    return String(text || "");
+  }
+
+  function lineLooksLikeItinerary(line) {
+    var normalized = normalizeImportLine(line);
+    if (!normalized || normalized.charAt(0) === "#") return false;
+    if (parseExportLine(normalized, "Imported Trip")) return true;
+    if (/\b\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.](?:\d{2}|\d{4}))?\b/.test(normalized)) return true;
+    if (/\b20\d{2}\b/.test(normalized) && normalized.length <= 80) return true;
+    return false;
+  }
+
   function nextImportLine(lines, index) {
     for (var i = index + 1; i < lines.length; i += 1) {
       if (lines[i].charAt(0) === "#") continue;
@@ -1239,8 +1324,8 @@
       "- Main trip page and destination dashboards share a dark navy, teal, and yellow travel-planner color scheme",
       "- The centered `Add Event` button creates new entries",
       "- Header buttons include `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after a code and a checkbox; `READ ME` displays this embedded README text in the app",
-      "- Floating buttons include `Add Event` and `Settings`",
-      "- Settings can choose the default description-link search site: ChatGPT, Grok, Gemini, or Google Search",
+      "- Floating buttons include `Add Event`, `Add Trip`, and `Settings`",
+      "- Settings can choose the AI search site: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip use that choice",
       "- Trips sorted by the first event in each trip, earliest first",
       "- Events sorted by date inside each trip",
       "- Compact one-line event display",
@@ -1255,7 +1340,7 @@
       "- Edit trip names",
       "- Delete entire trips with typed-name confirmation",
       "- Local search across trip, date, time, location, description, and notes",
-      "- Event descriptions link to a ChatGPT search in a new tab",
+      "- Event descriptions open the AI search site chosen in Settings in a new tab",
       "- Event locations link to a local destination dashboard",
       "- Main-page location and description links are visibly highlighted and underlined",
       "- Destination dashboards try the optional xAI Grok API proxy first, then Wikipedia, then a Google Search source link if no encyclopedia data is found",
@@ -1324,7 +1409,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=60\" defer></script>",
+      "<script src=\"./travel-log.js?v=61\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -1440,6 +1525,8 @@
   function isMutatingAction(action) {
     return {
       "add": true,
+      "add-trip": true,
+      "create-ai-trip": true,
       "settings": true,
       "edit-entry": true,
       "edit-trip": true,
@@ -1770,11 +1857,15 @@
   }
 
   function descriptionSearchUrl(description) {
-    var query = encodeURIComponent(String(description || ""));
-    var method = normalizeSettings(appSettings).descriptionSearchMethod;
+    return aiSearchUrl(normalizeSettings(appSettings).descriptionSearchMethod, description);
+  }
+
+  function aiSearchUrl(method, text) {
+    var query = encodeURIComponent(String(text || ""));
     if (method === "grok") return "https://grok.com/?q=" + query;
     if (method === "gemini") return "https://gemini.google.com/app?q=" + query;
     if (method === "google") return "https://www.google.com/search?q=" + query;
+    if (method === "claude") return "https://claude.ai/new?q=" + query;
     return "https://chatgpt.com/?q=" + query;
   }
 
@@ -1937,7 +2028,7 @@
 
   function normalizeSettings(settings) {
     var method = settings && settings.descriptionSearchMethod;
-    if (["chatgpt", "grok", "gemini", "google"].indexOf(method) === -1) method = "chatgpt";
+    if (["chatgpt", "grok", "gemini", "claude", "google"].indexOf(method) === -1) method = "chatgpt";
     return { descriptionSearchMethod: method };
   }
 
@@ -2116,6 +2207,10 @@
     testHost.TRAVEL_LOG_TEST_HOOKS.importValue = importValue;
     testHost.TRAVEL_LOG_TEST_HOOKS.normalizeImportLine = normalizeImportLine;
     testHost.TRAVEL_LOG_TEST_HOOKS.importEntriesFromText = importEntriesFromText;
+    testHost.TRAVEL_LOG_TEST_HOOKS.aiSearchUrl = aiSearchUrl;
+    testHost.TRAVEL_LOG_TEST_HOOKS.tripPrompt = tripPrompt;
+    testHost.TRAVEL_LOG_TEST_HOOKS.prepareAiItinerary = prepareAiItinerary;
+    testHost.TRAVEL_LOG_TEST_HOOKS.normalizeSettings = normalizeSettings;
     testHost.TRAVEL_LOG_TEST_HOOKS.groupByTrip = groupByTrip;
     testHost.TRAVEL_LOG_TEST_HOOKS.applyRenamedTripResources = applyRenamedTripResources;
     testHost.TRAVEL_LOG_TEST_HOOKS.tripResources = function () {

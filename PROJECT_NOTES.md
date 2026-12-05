@@ -26,7 +26,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=60" defer></script>
+<script src="./travel-log.js?v=61" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
@@ -65,9 +65,10 @@ This means:
 - Events sorted by date inside each trip.
 - One event per line/card.
 - Floating `Add Event` button at the top center for adding an event.
+- Floating `Add Trip` button, next to Settings, asks the selected AI for an itinerary and adds the pasted reply as events.
 - Floating `Settings` button opens app settings.
 - Header action row includes `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after the user types a random 4-character code and checks a box; `READ ME` opens an embedded read-only README copy from `readmeText()` in `travel-log.js`; keep it synchronized whenever `README.md` changes.
-- Settings include the default description-link search method: ChatGPT, Grok, Gemini, or Google Search.
+- Settings include the AI search method: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip both use it.
 - Event edit button on each entry.
 - Event add/edit Trip field is typed text with a visible existing-trip dropdown that fills the text field.
 - Event add/edit supports file attachments and links stored with the event.
@@ -82,7 +83,7 @@ This means:
 - Trip rename updates all linked events.
 - Trip delete requires typing the displayed trip name, case-insensitive, before deleting all linked events.
 - Search filters events by trip, date, time, location, description, and notes.
-- Event descriptions link to ChatGPT search URLs in a new tab.
+- Event descriptions open the AI search site chosen in Settings in a new tab.
 - Event locations link to `place.html` with location and trip query parameters.
 - Main-page location and description links are visibly highlighted and underlined.
 - Location dashboards try an optional xAI Grok API proxy first, then Wikipedia, then a Google Search source link if no encyclopedia data is found.

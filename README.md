@@ -21,8 +21,8 @@ Open `index.html` in a browser.
 - Main trip page and destination dashboards share a dark navy, teal, and yellow travel-planner color scheme
 - The centered `Add Event` button creates new entries
 - Header buttons include `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after a code and a checkbox; `READ ME` displays an embedded read-only copy of this README in the app
-- Floating buttons include `Add Event` and `Settings`
-- Settings can choose the default description-link search site: ChatGPT, Grok, Gemini, or Google Search
+- Floating buttons include `Add Event`, `Add Trip`, and `Settings`
+- Settings can choose the AI search site: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip use that choice
 - Trips sorted by the first event in each trip, earliest first
 - Events sorted by date inside each trip
 - Compact one-line event display
@@ -37,7 +37,7 @@ Open `index.html` in a browser.
 - Edit trip names
 - Delete entire trips with typed-name confirmation
 - Local search across trip, date, time, location, description, and notes
-- Event descriptions link to a ChatGPT search in a new tab
+- Event descriptions open the AI search site chosen in Settings in a new tab
 - Event locations link to a local destination dashboard
 - Main-page location and description links are visibly highlighted and underlined
 - Destination dashboards try the optional xAI Grok API proxy first, then Wikipedia, then a Google Search source link if no encyclopedia data is found
@@ -106,7 +106,7 @@ http://your-server/travel-log/
 When changing `travel-log.js`, bump the script version in `index.html`, for example:
 
 ```html
-<script src="./travel-log.js?v=60" defer></script>
+<script src="./travel-log.js?v=61" defer></script>
 ```
 
 This helps browsers load the newest script instead of using a cached copy.
