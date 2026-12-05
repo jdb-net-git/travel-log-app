@@ -274,7 +274,7 @@
         esc(name) +
         '</button></div><div class="field"><label for="add-trip-reply">Itinerary from ' +
         esc(name) +
-        '</label><textarea id="add-trip-reply" name="tripReply" rows="6" placeholder="Paste the itinerary lines here"></textarea></div><p class="description add-trip-error" hidden>No dated events were found. Paste the itinerary lines, with a trip name and dates.</p><div class="modal-actions"><button type="button" data-action="create-ai-trip">Add trip</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
+        '</label><textarea id="add-trip-reply" name="tripReply" rows="6" placeholder="Paste the itinerary lines here"></textarea></div><p class="description add-trip-error" hidden>No dated events were found. Paste the reply with a date on each day or event, such as May 3, 2027 at 1:50 PM.</p><div class="modal-actions"><button type="button" data-action="create-ai-trip">Add trip</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
     );
   }
 
@@ -321,6 +321,7 @@
       "Then one event per line, exactly:",
       "YYYY-MM-DD | Time: HH:MM | Location: City | Description: What happens | Notes: optional detail",
       "Use 24-hour HH:MM. Omit Time when there is no clock time.",
+      "A day-by-day list also works: put the date on its own line, then one event per line with the clock time first.",
       "Split a route into two lines, one for departure and one for arrival.",
       "Keep hotels, flights, and anything not booked.",
       "",
@@ -1039,21 +1040,346 @@
     return parsed;
   }
 
-  function prepareAiItinerary(text) {
-    var lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/);
-    for (var i = 0; i < lines.length; i += 1) {
-      if (lineLooksLikeItinerary(lines[i])) return lines.slice(i).join("\n");
-    }
-    return String(text || "");
+  function aiMonthPattern() {
+    return "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
   }
 
-  function lineLooksLikeItinerary(line) {
-    var normalized = normalizeImportLine(line);
-    if (!normalized || normalized.charAt(0) === "#") return false;
-    if (parseExportLine(normalized, "Imported Trip")) return true;
-    if (/\b\d{1,2}[\/\-.]\d{1,2}(?:[\/\-.](?:\d{2}|\d{4}))?\b/.test(normalized)) return true;
-    if (/\b20\d{2}\b/.test(normalized) && normalized.length <= 80) return true;
-    return false;
+  function aiWeekdayPattern() {
+    return "mon(?:day)?|tue(?:s(?:day)?)?|tues|wed(?:nesday)?|thu(?:rsday)?|thur|thurs|fri(?:day)?|sat(?:urday)?|sun(?:day)?";
+  }
+
+  function aiMonthNumber(name) {
+    var key = String(name || "").toLowerCase().replace(/\./g, "");
+    var months = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
+    return months[key] || 0;
+  }
+
+  function aiExpandYear(year) {
+    var number = Number(year);
+    if (!number) return 0;
+    return number < 100 ? number + 2000 : number;
+  }
+
+  function aiIso(year, month, day) {
+    return aiExpandYear(year) + "-" + pad(Number(month)) + "-" + pad(Number(day));
+  }
+
+  function aiValidDate(year, month, day) {
+    var y = aiExpandYear(year);
+    var m = Number(month);
+    var d = Number(day);
+    if (!y || m < 1 || m > 12 || d < 1 || d > 31) return false;
+    var stamp = new Date(Date.UTC(y, m - 1, d));
+    return stamp.getUTCFullYear() === y && stamp.getUTCMonth() === m - 1 && stamp.getUTCDate() === d;
+  }
+
+  function aiFindDate(text, yearHint) {
+    var source = String(text || "");
+    var month = aiMonthPattern();
+    var iso = source.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
+    if (iso && aiValidDate(iso[1], iso[2], iso[3])) return aiIso(iso[1], iso[2], iso[3]);
+    var ymd = source.match(/\b(20\d{2})[/.](\d{1,2})[/.](\d{1,2})\b/);
+    if (ymd && aiValidDate(ymd[1], ymd[2], ymd[3])) return aiIso(ymd[1], ymd[2], ymd[3]);
+    var named = source.match(new RegExp("\\b(" + month + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2}))?", "i"));
+    if (named) {
+      var namedYear = named[3] ? aiExpandYear(named[3]) : yearHint;
+      var namedMonth = aiMonthNumber(named[1]);
+      if (namedYear && aiValidDate(namedYear, namedMonth, named[2])) return aiIso(namedYear, namedMonth, named[2]);
+    }
+    var dmy = source.match(new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(" + month + ")\\.?(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2}))?", "i"));
+    if (dmy) {
+      var dmyYear = dmy[3] ? aiExpandYear(dmy[3]) : yearHint;
+      var dmyMonth = aiMonthNumber(dmy[2]);
+      if (dmyYear && aiValidDate(dmyYear, dmyMonth, dmy[1])) return aiIso(dmyYear, dmyMonth, dmy[1]);
+    }
+    var slash = source.match(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2}|\d{4}))?\b/);
+    if (slash) {
+      var slashYear = slash[3] ? aiExpandYear(slash[3]) : yearHint;
+      if (slashYear && aiValidDate(slashYear, slash[1], slash[2])) return aiIso(slashYear, slash[1], slash[2]);
+    }
+    var dashed = source.match(/\b(\d{1,2})-(\d{1,2})-(\d{2}|\d{4})\b/);
+    if (dashed && aiValidDate(dashed[3], dashed[1], dashed[2])) return aiIso(dashed[3], dashed[1], dashed[2]);
+    return "";
+  }
+
+  function aiClock(text) {
+    var clock = importTime(text);
+    if (!clock) return "";
+    return clock.length > 5 ? clock.slice(0, 5) : clock;
+  }
+
+  function aiStripLeadingWhen(line) {
+    var text = String(line || "").trim();
+    var leadingDate = new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}|(?:" + aiMonthPattern() + ")\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|\\s+)(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + aiMonthPattern() + ")\\.?(?:,\\s*|\\s+)?(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}[/\\-.]\\d{1,2}(?:[/\\-.](?:\\d{2}|\\d{4}))?)\\b\\s*", "i");
+    var guard = 0;
+    while (text && guard < 6) {
+      guard += 1;
+      var next = text
+        .replace(new RegExp("^(?:" + aiWeekdayPattern() + ")\\b\\.?,?\\s*", "i"), "")
+        .replace(/^day\s+\d{1,2}\b\s*/i, "")
+        .replace(/^date\s*:\s*/i, "")
+        .replace(/^on\s+/i, "");
+      next = next.replace(leadingDate, "");
+      next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b\s*/i, "");
+      next = next.replace(/^\d{1,2}:\d{2}\b\s*/, "");
+      next = next.replace(/^[,:)\]\-–—]+\s*/, "").replace(/^\(\s*/, "");
+      if (next === text) break;
+      text = next.trim();
+    }
+    return text.trim();
+  }
+
+  function aiIsBlankOrRange(rest) {
+    var text = String(rest || "").trim();
+    if (!text) return true;
+    if (/^(?:to|through|until|and|thru)\s+\d{1,2}$/i.test(text)) return true;
+    return /^(?:to|through|until|and|thru)\s+/i.test(text) && !!aiFindDate(text, 2027);
+  }
+
+  function aiHasActivity(text) {
+    return !aiIsBlankOrRange(text) && /[A-Za-z]{3,}/.test(String(text || ""));
+  }
+
+  function aiLocation(line) {
+    var found = importLocations(line);
+    if (found.length && found[0] !== "Unspecified") return found[0];
+    var labeled = String(line || "").match(/\b(?:in|at|from|to)\s+([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,2})/);
+    return labeled ? labeled[1] : "Unspecified";
+  }
+
+  function aiField(value) {
+    return String(value || "").replace(/\s*\|\s*/g, " / ").replace(/\s+/g, " ").trim();
+  }
+
+  function aiExportLine(event) {
+    var parts = [event.date];
+    if (event.time) parts.push("Time: " + aiField(event.time));
+    parts.push("Location: " + aiField(event.location || "Unspecified"));
+    parts.push("Description: " + aiField(event.description || "Imported event"));
+    if (event.notes) parts.push("Notes: " + aiField(event.notes));
+    return parts.join(" | ");
+  }
+
+  function cleanAiLine(line) {
+    var text = String(line || "")
+      .replace(/\u00a0/g, " ")
+      .replace(/[\u200b\u200c\u200d\ufeff]/g, "")
+      .trim();
+    if (!text || /^```/.test(text) || /^-{3,}$/.test(text) || /^_{3,}$/.test(text)) return "";
+    text = text.replace(/^#{1,6}\s*/, "");
+    text = text.replace(/^\s*(?:[-*•]+|\d{1,2}[.)])\s+/, "");
+    text = text.replace(/\*\*|__|~~/g, "");
+    text = text.replace(/(^|\s)\*([^*\n]+)\*(?=\s|$)/g, "$1$2");
+    text = text.replace(/(^|\s)_([^_\n]+)_(?=\s|$)/g, "$1$2");
+    return text.replace(/\s+/g, " ").trim();
+  }
+
+  function aiSplitSentences(line) {
+    var parts = [];
+    var start = 0;
+    var index;
+    for (index = 0; index < line.length; index += 1) {
+      var mark = line.charAt(index);
+      if (mark !== "." && mark !== "!") continue;
+      if (mark === "." && /\d/.test(line.charAt(index - 1) || "") && /\d/.test(line.charAt(index + 1) || "")) continue;
+      var next = index + 1;
+      while (line.charAt(next) === " ") next += 1;
+      if (next < line.length && /[A-Z0-9]/.test(line.charAt(next)) && index - start > 8) {
+        parts.push(line.slice(start, index + 1).trim());
+        start = next;
+        index = next - 1;
+      }
+    }
+    var tail = line.slice(start).trim();
+    if (tail) parts.push(tail);
+    return parts.length ? parts : [line];
+  }
+
+  function explodeAiLines(text) {
+    var rows = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+    var lines = [];
+    rows.forEach(function (raw) {
+      if (/^\s*```/.test(raw)) return;
+      var cleaned = cleanAiLine(raw);
+      if (!cleaned || /YYYY-MM-DD/.test(cleaned)) return;
+      cleaned.split(/\s+•\s+|\s*;\s+/).forEach(function (clause) {
+        aiSplitSentences(clause).forEach(function (sentence) {
+          if (sentence) lines.push(sentence);
+        });
+      });
+    });
+    return lines;
+  }
+
+  function aiIsChatter(line) {
+    if (/^(here(?:'s| is)|sure|certainly|absolutely|of course|below is|i(?:'ve| have| can)|glad to|happy to|let me|this itinerary|copy and paste|you can paste)\b/i.test(line)) return true;
+    return /:\s*$/.test(line) && !aiFindDate(line, 0) && line.length < 80 && !/\b20\d{2}\b/.test(line);
+  }
+
+  function aiYearHint(lines) {
+    var index;
+    var title;
+    var match;
+    for (index = 0; index < lines.length; index += 1) {
+      title = aiTripTitle(lines[index]);
+      match = title && title.match(/\b(20\d{2})\b/);
+      if (match) return Number(match[1]);
+    }
+    for (index = 0; index < lines.length; index += 1) {
+      match = lines[index].match(/\b(20\d{2})\b/);
+      if (match) return Number(match[1]);
+    }
+    return new Date().getFullYear();
+  }
+
+  function aiTripTitle(line) {
+    var text = String(line || "").split(",")[0].replace(/[.!]+$/g, "").trim();
+    if (text.length < 3 || text.length > 60) return "";
+    if (aiFindDate(text, 2027) || aiClock(text)) return "";
+    if (/[.!?]/.test(text)) return "";
+    if (/\b20\d{2}\b/.test(text) && text.split(/\s+/).length <= 8) return text;
+    return "";
+  }
+
+  function aiTableCells(line) {
+    if (line.indexOf("|") === -1 || parseExportLine(line, "Imported Trip")) return null;
+    var cells = line.split("|").map(function (cell) { return cell.trim(); });
+    if (cells.length && !cells[0]) cells.shift();
+    if (cells.length && !cells[cells.length - 1]) cells.pop();
+    return cells.length > 1 ? cells : null;
+  }
+
+  function aiIsTableRule(line) {
+    var cells = String(line || "").split("|");
+    var marks = 0;
+    var other = 0;
+    cells.forEach(function (cell) {
+      var text = cell.trim();
+      if (!text) return;
+      if (/^:?-{2,}:?$/.test(text)) marks += 1;
+      else other += 1;
+    });
+    return marks > 0 && other === 0;
+  }
+
+  function aiIsHeaderRow(cells) {
+    var known = false;
+    for (var i = 0; i < cells.length; i += 1) {
+      if (!/^[A-Za-z][A-Za-z \/]{0,24}$/.test(cells[i])) return false;
+      if (/date|day|time|location|city|place|description|activity|notes|event|plan|detail/i.test(cells[i])) known = true;
+    }
+    return known;
+  }
+
+  function aiColumnMap(cells) {
+    var map = { date: -1, time: -1, location: -1, description: -1, notes: -1 };
+    cells.forEach(function (cell, index) {
+      var name = cell.toLowerCase();
+      if (/date|day/.test(name) && map.date < 0) map.date = index;
+      else if (/time|hour/.test(name) && map.time < 0) map.time = index;
+      else if (/location|city|place|where/.test(name) && map.location < 0) map.location = index;
+      else if (/note/.test(name) && map.notes < 0) map.notes = index;
+      else if (/description|activity|plan|detail|event|what|itinerary/.test(name) && map.description < 0) map.description = index;
+    });
+    return map;
+  }
+
+  function aiEventFromCells(cells, columns, yearHint) {
+    var map = columns && columns.date >= 0 ? columns : null;
+    if (!map) {
+      var timeAt = cells.length > 1 && aiClock(cells[1]) ? 1 : -1;
+      var start = timeAt === 1 ? 2 : 1;
+      map = { date: 0, time: timeAt, location: -1, description: -1, notes: -1 };
+      if (cells.length - start >= 2) {
+        map.location = start;
+        map.description = start + 1;
+        if (cells.length > start + 2) map.notes = start + 2;
+      } else if (cells.length > start) map.description = start;
+    }
+    var date = aiFindDate(map.date >= 0 ? cells[map.date] : "", yearHint) || aiFindDate(cells.join(" "), yearHint);
+    if (!date) return null;
+    var description = map.description >= 0 ? cells[map.description] : "";
+    var location = map.location >= 0 ? cells[map.location] : "";
+    var notes = map.notes >= 0 ? cells[map.notes] : "";
+    var time = map.time >= 0 ? aiClock(cells[map.time]) : "";
+    if (!time) time = aiClock(cells.join(" "));
+    if (!description) {
+      description = cells.filter(function (cell, index) {
+        return index !== map.date && index !== map.time && index !== map.location && index !== map.notes;
+      }).join(", ");
+    }
+    description = aiField(description);
+    if (!aiHasActivity(description)) return null;
+    if (!location) location = aiLocation(description);
+    return { date: date, time: time, location: location || "Unspecified", description: description, notes: aiField(notes) };
+  }
+
+  function aiInlineEvent(line, currentDate, yearHint) {
+    var date = aiFindDate(line, yearHint) || currentDate;
+    if (!date) return null;
+    var description = aiStripLeadingWhen(line);
+    var title = aiTripTitle(line);
+    if (title && description.indexOf(title) === 0) description = aiStripLeadingWhen(description.slice(title.length).replace(/^[,:\-–—\s]+/, ""));
+    if (!aiHasActivity(description)) return null;
+    return {
+      date: date,
+      time: aiClock(line),
+      location: aiLocation(description),
+      description: description,
+      notes: ""
+    };
+  }
+
+  function prepareAiItinerary(text) {
+    var source = String(text || "");
+    var lines = explodeAiLines(source);
+    var yearHint = aiYearHint(lines);
+    var trip = "";
+    var date = "";
+    var columns = null;
+    var output = [];
+    lines.forEach(function (line) {
+      if (aiIsChatter(line) || aiIsTableRule(line)) return;
+      var title = aiTripTitle(line);
+      if (title && !trip) trip = title;
+      if (parseExportLine(line, trip || "Imported Trip")) {
+        output.push(line);
+        var exportedDate = line.match(/^(20\d{2}-\d{2}-\d{2})/);
+        if (exportedDate) date = exportedDate[1];
+        return;
+      }
+      var cells = aiTableCells(line);
+      if (cells && aiIsHeaderRow(cells)) {
+        columns = aiColumnMap(cells);
+        return;
+      }
+      if (cells) {
+        var fromTable = aiEventFromCells(cells, columns, yearHint);
+        if (fromTable) {
+          output.push(aiExportLine(fromTable));
+          date = fromTable.date;
+          yearHint = aiExpandYear(fromTable.date.slice(0, 4));
+          return;
+        }
+      }
+      var onlyDate = aiFindDate(line, yearHint);
+      if (onlyDate && !aiHasActivity(aiStripLeadingWhen(line))) {
+        date = onlyDate;
+        yearHint = aiExpandYear(onlyDate.slice(0, 4));
+        return;
+      }
+      var inline = aiInlineEvent(line, date, yearHint);
+      if (inline) {
+        output.push(aiExportLine(inline));
+        date = inline.date;
+        yearHint = aiExpandYear(inline.date.slice(0, 4));
+        return;
+      }
+      var title = aiTripTitle(line);
+      if (title && !trip) trip = title;
+    });
+    if (!output.length) return source;
+    return [trip || "Imported Trip"].concat(output).join("\n");
   }
 
   function nextImportLine(lines, index) {
@@ -1325,7 +1651,7 @@
       "- The centered `Add Event` button creates new entries",
       "- Header buttons include `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after a code and a checkbox; `READ ME` displays this embedded README text in the app",
       "- Floating buttons include `Add Event`, `Add Trip`, and `Settings`",
-      "- Settings can choose the AI search site: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip use that choice",
+      "- Settings can choose the AI search site: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip use that choice. Add Trip accepts a pasted day-by-day list, a table, or import lines",
       "- Trips sorted by the first event in each trip, earliest first",
       "- Events sorted by date inside each trip",
       "- Compact one-line event display",
@@ -1409,7 +1735,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=61\" defer></script>",
+      "<script src=\"./travel-log.js?v=62\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",

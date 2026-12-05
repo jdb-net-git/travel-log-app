@@ -90,6 +90,53 @@ assert(imported[0].trip === "Spain 2027 Trip" && imported[1].trip === "Spain 202
 assert(imported[0].time === "13:50" && imported[0].location === "LAX", "Departure keeps time and location");
 assert(imported[1].time === "22:00" && imported[1].location === "Madrid" && imported[1].notes === "Hotel: Radisson", "Arrival keeps time, location, and notes");
 assert(api.parseFreeformEvents(api.prepareAiItinerary("A relaxed week in Spain sometime")).length === 0, "A description with no dates does not invent events");
+assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3 to May 11, 2027")).length === 0, "A date range by itself does not invent events");
+
+var pretty = [
+  "Here is a polished itinerary:",
+  "",
+  "### Spain 2027 Trip",
+  "",
+  "**May 3, 2027**",
+  "- **1:50 PM** — Depart LAX for Madrid (flight not booked)",
+  "- **10:30 PM** — Arrive Madrid, stay at the Radisson",
+  "",
+  "**May 6, 2027**",
+  "- **10:00 AM** — Train from Madrid to Bilbao"
+].join("\n");
+var prettyEvents = api.parseFreeformEvents(api.prepareAiItinerary(pretty));
+assert(prettyEvents.length === 3, "A day-by-day ChatGPT list imports each event");
+assert(prettyEvents.every(function (event) { return event.trip === "Spain 2027 Trip"; }), "Day-by-day list keeps the trip name");
+assert(prettyEvents[0].date === "2027-05-03" && prettyEvents[0].time === "13:50" && prettyEvents[0].location === "LAX", "First day keeps the departure time and city");
+assert(prettyEvents[1].date === "2027-05-03" && prettyEvents[1].time === "22:30" && prettyEvents[1].location === "Madrid", "Arrival on the same day stays with that date");
+assert(prettyEvents[2].date === "2027-05-06" && prettyEvents[2].time === "10:00", "The next dated day is a separate event");
+assert(prettyEvents[0].description.indexOf("not booked") !== -1, "Not-booked wording stays in the description");
+
+var table = [
+  "Lisbon 2028 Trip",
+  "",
+  "| Date | Time | Location | Description | Notes |",
+  "| --- | --- | --- | --- | --- |",
+  "| 2028-06-01 | 09:15 | Lisbon | Fly to Lisbon | Hotel not booked |",
+  "| 2028-06-04 | 18:40 | Lisbon | Fly home | |"
+].join("\n");
+var tableEvents = api.parseFreeformEvents(api.prepareAiItinerary(table));
+assert(tableEvents.length === 2, "A markdown table imports two events");
+assert(tableEvents[0].trip === "Lisbon 2028 Trip" && tableEvents[0].time === "09:15" && tableEvents[0].location === "Lisbon", "Table row keeps the trip, time, and city");
+assert(tableEvents[0].notes === "Hotel not booked" && tableEvents[1].date === "2028-06-04" && tableEvents[1].time === "18:40", "Table notes and the return flight are kept");
+
+var fenced = [
+  "```",
+  "Spain 2027 Trip",
+  "1. **2027-05-03** | Time: **13:50** | Location: **LAX** | Description: Fly to Madrid",
+  "```"
+].join("\n");
+var fencedEvents = api.parseFreeformEvents(api.prepareAiItinerary(fenced));
+assert(fencedEvents.length === 1 && fencedEvents[0].trip === "Spain 2027 Trip" && fencedEvents[0].time === "13:50" && fencedEvents[0].location === "LAX", "Bold numbered lines inside a code fence still import");
+
+var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. On May 6, 2027 at 10:00 AM take the train to Bilbao.";
+var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
+assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
 if (failures) {
   console.error(failures + " failed");
