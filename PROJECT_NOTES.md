@@ -26,7 +26,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=59" defer></script>
+<script src="./travel-log.js?v=60" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
@@ -66,7 +66,7 @@ This means:
 - One event per line/card.
 - Floating `Add Event` button at the top center for adding an event.
 - Floating `Settings` button opens app settings.
-- Header action row includes `BACKUP`, `READ ME`, `TXT`, and `PDF`; `READ ME` opens an embedded read-only README copy from `readmeText()` in `travel-log.js`; keep it synchronized whenever `README.md` changes.
+- Header action row includes `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after the user types a random 4-character code and checks a box; `READ ME` opens an embedded read-only README copy from `readmeText()` in `travel-log.js`; keep it synchronized whenever `README.md` changes.
 - Settings include the default description-link search method: ChatGPT, Grok, Gemini, or Google Search.
 - Event edit button on each entry.
 - Event add/edit Trip field is typed text with a visible existing-trip dropdown that fills the text field.

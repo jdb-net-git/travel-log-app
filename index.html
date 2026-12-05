@@ -104,6 +104,28 @@
         background: #13c6c7;
         color: #071520;
       }
+      .header-actions button.clear-all {
+        background: rgba(255, 107, 95, 0.18);
+        color: #ffb2aa;
+      }
+      .header-actions button.clear-all:focus,
+      .header-actions button.clear-all:hover {
+        background: #ff6b5f;
+        color: #071520;
+      }
+      @media (max-width: 720px) {
+        header {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+        .header-actions {
+          width: 100%;
+          gap: 6px;
+        }
+        .header-actions button {
+          padding: 0 8px;
+        }
+      }
       .trips, .trip, .events {
         display: grid;
         gap: 12px;
@@ -406,6 +428,25 @@
         background: rgba(255, 107, 95, 0.18);
         color: #ffb2aa;
       }
+      .clear-code {
+        letter-spacing: 0.18em;
+        font-size: 22px;
+        color: #ffd166;
+      }
+      .clear-check {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+      }
+      .clear-check input {
+        width: 22px;
+        min-width: 22px;
+        min-height: 22px;
+      }
+      .clear-error {
+        color: #ffb2aa;
+      }
       .import-results {
         display: grid;
         gap: 8px;
@@ -479,6 +520,7 @@
         <div class="header-actions">
           <button type="button" data-action="backup">BACKUP</button>
           <button type="button" data-action="readme">READ ME</button>
+          <button class="clear-all" type="button" data-action="clear-all">CLEAR ALL</button>
           <button type="button" data-action="export-text">TXT</button>
           <button type="button" data-action="export">PDF</button>
         </div>
@@ -539,6 +581,6 @@
       <button class="fab" type="button" data-action="add">Add Event</button>
       <button class="fab settings-fab" type="button" data-action="settings" aria-label="Settings" title="Settings">&#9881;</button>
     </div>
-    <script src="./travel-log.js?v=59" defer></script>
+    <script src="./travel-log.js?v=60" defer></script>
   </body>
 </html>

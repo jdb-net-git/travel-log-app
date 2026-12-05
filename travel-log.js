@@ -103,6 +103,8 @@
     if (action === "add") showForm();
     if (action === "settings") showSettings();
     if (action === "readme") showReadme();
+    if (action === "clear-all") showClearAll();
+    if (action === "confirm-clear-all") confirmClearAll(event);
     if (action === "edit-entry") showForm(control.getAttribute("data-id"));
     if (action === "edit-trip") showTripForm(control.getAttribute("data-trip"));
     if (action === "save-entry") saveEntry(event);
@@ -205,6 +207,43 @@
 
   function showReadme() {
     showModal('<section class="modal"><h2>README</h2><div class="readme-content">' + esc(readmeText()) + '</div><div class="modal-actions"><button type="button" data-action="close-modal">Close</button></div></section>');
+  }
+
+  function randomClearCode() {
+    var alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    var code = "";
+    for (var i = 0; i < 4; i += 1) {
+      code += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+    }
+    return code;
+  }
+
+  function showClearAll() {
+    var code = randomClearCode();
+    showModal(
+      '<section class="modal"><h2>Clear All Data?</h2><p class="description">This will permanently erase the current trips, events, links, and attachments in this browser. Settings stay.</p><p class="description">Type <strong class="clear-code">' +
+        esc(code) +
+        '</strong> and check the box.</p><input name="clearCode" type="hidden" value="' +
+        esc(code) +
+        '"><label>Confirmation code<input name="clearCodeTyped" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label class="clear-check"><input name="clearConfirm" type="checkbox"> I understand this erases every trip</label><p class="description clear-error" hidden>Type the 4-character code and check the box.</p><div class="modal-actions"><button class="delete-button" type="button" data-action="confirm-clear-all">Clear All</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
+    );
+  }
+
+  function confirmClearAll(event) {
+    var modal = event.target.closest(".modal");
+    if (!modal) return;
+    var expected = modal.querySelector('[name="clearCode"]').value;
+    var typedField = modal.querySelector('[name="clearCodeTyped"]');
+    var typed = typedField.value.trim().toUpperCase();
+    var checked = modal.querySelector('[name="clearConfirm"]').checked;
+    if (typed !== expected || !checked) {
+      modal.querySelector(".clear-error").hidden = false;
+      if (typed !== expected) typedField.focus();
+      return;
+    }
+    entries = [];
+    tripResources = {};
+    persistAndRender();
   }
 
   function showSettings() {
@@ -1199,7 +1238,7 @@
       "- Trips grouped by trip name",
       "- Main trip page and destination dashboards share a dark navy, teal, and yellow travel-planner color scheme",
       "- The centered `Add Event` button creates new entries",
-      "- Header buttons include `BACKUP`, `READ ME`, `TXT`, and `PDF`; `READ ME` displays this embedded README text in the app",
+      "- Header buttons include `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after a code and a checkbox; `READ ME` displays this embedded README text in the app",
       "- Floating buttons include `Add Event` and `Settings`",
       "- Settings can choose the default description-link search site: ChatGPT, Grok, Gemini, or Google Search",
       "- Trips sorted by the first event in each trip, earliest first",
@@ -1285,7 +1324,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=59\" defer></script>",
+      "<script src=\"./travel-log.js?v=60\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -1422,7 +1461,9 @@
       "parse-import": true,
       "approve-import": true,
       "reload-sample-data": true,
-      "confirm-reload-sample-data": true
+      "confirm-reload-sample-data": true,
+      "clear-all": true,
+      "confirm-clear-all": true
     }[action] === true;
   }
 

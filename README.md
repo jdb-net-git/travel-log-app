@@ -20,7 +20,7 @@ Open `index.html` in a browser.
 - Trips grouped by trip name
 - Main trip page and destination dashboards share a dark navy, teal, and yellow travel-planner color scheme
 - The centered `Add Event` button creates new entries
-- Header buttons include `BACKUP`, `READ ME`, `TXT`, and `PDF`; `READ ME` displays an embedded read-only copy of this README in the app
+- Header buttons include `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after a code and a checkbox; `READ ME` displays an embedded read-only copy of this README in the app
 - Floating buttons include `Add Event` and `Settings`
 - Settings can choose the default description-link search site: ChatGPT, Grok, Gemini, or Google Search
 - Trips sorted by the first event in each trip, earliest first
@@ -106,7 +106,7 @@ http://your-server/travel-log/
 When changing `travel-log.js`, bump the script version in `index.html`, for example:
 
 ```html
-<script src="./travel-log.js?v=59" defer></script>
+<script src="./travel-log.js?v=60" defer></script>
 ```
 
 This helps browsers load the newest script instead of using a cached copy.
