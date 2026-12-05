@@ -261,7 +261,7 @@
 
   function confirmImportFileReplace() {
     showModal(
-      '<section class="modal"><h2>Replace All Data?</h2><p class="description">This will permanently erase the current trips and events in this browser, then load the file.</p><div class="modal-actions"><button class="delete-button" type="button" data-action="confirm-import-file-replace">Replace</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
+      '<section class="modal"><h2>Replace All Data?</h2><p class="description">This will permanently erase the current trips, events, links, and attachments in this browser, then load the file.</p><div class="modal-actions"><button class="delete-button" type="button" data-action="confirm-import-file-replace">Replace</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
     );
   }
 
@@ -273,11 +273,16 @@
     var imported = parseFreeformEvents(text);
     if (!imported.length) {
       showModal('<section class="modal"><h2>No Events Found</h2><p class="description">No dated events were found in the file.</p><div class="modal-actions"><button type="button" data-action="close-modal">Close</button></div></section>');
-      return;
+      return Promise.resolve(false);
     }
-    entries = replaceAll ? imported : entries.concat(imported);
+    if (replaceAll) {
+      entries = imported;
+      tripResources = {};
+    } else {
+      entries = entries.concat(imported);
+    }
     window.pendingImportFileText = "";
-    persistAndRender();
+    return persistAndRender();
   }
 
   function parseImportText() {
@@ -875,30 +880,43 @@
     var trip = "Imported Trip";
     var year = new Date().getFullYear();
 
-    lines.forEach(function (line) {
-      if (line.charAt(0) === "#") return;
+    for (var index = 0; index < lines.length; index += 1) {
+      var line = lines[index];
+      if (line.charAt(0) === "#") continue;
       var exported = parseExportLine(line, trip);
       if (exported) {
         parsed.push(exported);
-        return;
+        continue;
       }
 
-      var match = line.match(/^(?:(?:mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday)\.?,?\s+)?(\d{1,2})[\/\-.](\d{1,2})\b\s*(.*)$/i);
+      var match = line.match(/^(?:(?:mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday)\.?,?\s+)?(\d{1,2})[\/\-.](\d{1,2})(?:\/((?:19|20)\d{2}|\d{2}))?\b\s*(.*)$/i);
+      var nextLine = nextImportLine(lines, index);
+      if (match && parseExportLine(nextLine, trip) && dateLineIsTripTitle(line, match)) {
+        var titled = tripHeadingFromLine(line, trip, year);
+        trip = titled.trip;
+        year = titled.year;
+        continue;
+      }
       if (!match) {
-        trip = line;
-        var yearMatch = line.match(/\b(20\d{2})\b/);
-        if (yearMatch) year = Number(yearMatch[1]);
-        return;
+        var heading = tripHeadingFromLine(line, trip, year);
+        trip = heading.trip;
+        year = heading.year;
+        continue;
       }
 
-      var body = match[3].trim();
-      if (!body) return;
+      var body = String(match[4] || "").trim();
+      if (!body) continue;
+      if (match[3]) {
+        var explicitYear = Number(match[3]);
+        if (explicitYear < 100) explicitYear += 2000;
+        year = explicitYear;
+      }
       var date = year + "-" + pad(match[1]) + "-" + pad(match[2]);
       var route = body.match(/^([A-Za-z ]+)\s+(?:-|–|—)\s+([A-Za-z ]+)$/);
       if (route) {
         parsed.push(item(trip, date, "", route[1].trim(), body, ""));
         parsed.push(item(trip, date, "", route[2].trim(), body, ""));
-        return;
+        continue;
       }
 
       body.split(/\s+(?:-|–|—)\s+/).map(function (piece) {
@@ -906,12 +924,37 @@
       }).filter(Boolean).forEach(function (piece) {
         var found = importLocations(piece);
         found.forEach(function (location) {
-          parsed.push(item(trip, date, importTime(piece), location, piece.replace(/\s*@\s*/g, " at "), ""));
+          parsed.push(item(trip, date, importTime(piece), location, descriptionFromImportPiece(piece), ""));
         });
       });
-    });
+    }
 
     return parsed;
+  }
+
+  function nextImportLine(lines, index) {
+    for (var i = index + 1; i < lines.length; i += 1) {
+      if (lines[i].charAt(0) === "#") continue;
+      return lines[i];
+    }
+    return "";
+  }
+
+  function dateLineIsTripTitle(line, match) {
+    var body = String(match[4] || "");
+    if (/\s(?:-|–|—)\s/.test(body)) return false;
+    if (/(?:@|\b(?:AM|PM)\b|\d{1,2}:\d{2})/i.test(line)) return false;
+    if (/\bfly to\b/i.test(body)) return false;
+    return true;
+  }
+
+  function tripHeadingFromLine(line, currentTrip, currentYear) {
+    var name = String(line || "").trim() || currentTrip;
+    var yearMatch = name.match(/\b(20\d{2})\b/);
+    return {
+      trip: name,
+      year: yearMatch ? Number(yearMatch[1]) : currentYear
+    };
   }
 
   function parseExportLine(line, trip) {
@@ -943,7 +986,8 @@
   function normalizeImportLine(line) {
     return String(line || "")
       .replace(/\u00a0/g, " ")
-      .replace(/[•*]+/g, " ")
+      .replace(/^(?:\s*[•*]+\s*)+/, "")
+      .replace(/•+/g, " ")
       .replace(/^\s*[-–—]\s+/, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -953,22 +997,59 @@
     var known = ["LAX", "Madrid", "Bilbao", "Santiago", "Seattle", "Ship", "Train", "Radisson Collection", "Parador"];
     var found = [];
     known.forEach(function (place) {
-      if (text.toLowerCase().indexOf(place.toLowerCase()) !== -1) found.push(place);
+      if (containsWholePlace(text, place)) found.push(place);
     });
-    var hotel = text.match(/Hotel:\s*([^@-]+)/i);
-    if (hotel) found.push(hotel[1].trim());
-    var arrive = text.match(/Arrive\s+([A-Z][A-Za-z ]+?)(?:\s+\d|$|@|-)/);
+    var hotel = String(text || "").match(/[Hh]otel:\s*([^@\n-]+)/);
+    if (hotel) {
+      var hotelName = hotel[1].replace(/\([^)]*\)/g, " ").replace(/[.,;:]+$/g, "").replace(/\s+/g, " ").trim();
+      if (hotelName) found.push(hotelName);
+    }
+    var arrive = String(text || "").match(/[Aa]rrive\s+([A-Z][A-Za-z]*(?:\s+[A-Z][A-Za-z]*)*)/);
     if (arrive) found.push(arrive[1].trim());
-    var flyTo = text.match(/Fly to\s+([A-Z][A-Za-z ]+)/i);
+    var flyTo = String(text || "").match(/[Ff]ly [Tt]o\s+([A-Z][A-Za-z]*(?:\s+[A-Z][A-Za-z]*)*)/);
     if (flyTo) found.push(flyTo[1].trim());
+    var places = unique(found);
+    found = places.filter(function (place) {
+      return !places.some(function (other) {
+        return other !== place && other.length > place.length && containsWholePlace(other, place);
+      });
+    });
     if (!found.length) found.push("Unspecified");
-    return unique(found);
+    return found;
+  }
+
+  function containsWholePlace(text, place) {
+    var haystack = String(text || "").toLowerCase();
+    var needle = String(place || "").toLowerCase();
+    if (!needle) return false;
+    var from = 0;
+    while (from <= haystack.length) {
+      var at = haystack.indexOf(needle, from);
+      if (at === -1) return false;
+      var before = at === 0 ? "" : haystack.charAt(at - 1);
+      var after = haystack.charAt(at + needle.length);
+      if (!isWordChar(before) && !isWordChar(after)) return true;
+      from = at + 1;
+    }
+    return false;
+  }
+
+  function isWordChar(ch) {
+    return /[A-Za-z0-9_]/.test(ch || "");
+  }
+
+  function descriptionFromImportPiece(piece) {
+    return String(piece || "").replace(/(^|\s)@\s*(?=\d)/g, "$1at ");
   }
 
   function importTime(text) {
-    var match = String(text || "").match(/(?:@|\s)(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
-    if (!match) return "";
-    return canonicalTime(match[1] + ":" + (match[2] || "00") + " " + match[3]);
+    var source = String(text || "");
+    // A clock may start the line ("4:45 PM Arrive") or use 24-hour form ("13:50 Arrive").
+    var match = source.match(/(?:^|@|\s)(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
+    if (match) return canonicalTime(match[1] + ":" + (match[2] || "00") + " " + match[3]);
+    var h24 = source.match(/(?:^|@|\s)(\d{1,2}):(\d{2})\b(?!\s*(?:AM|PM)\b)/i);
+    if (!h24) return "";
+    return canonicalTime(h24[1] + ":" + h24[2]);
   }
 
   function renderAttachmentLinks(entry) {
@@ -1204,7 +1285,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=58\" defer></script>",
+      "<script src=\"./travel-log.js?v=59\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -1928,11 +2009,17 @@
   }
 
   function exportValue(value) {
-    return String(value || "").replace(/\r?\n/g, "\\n").replace(/\|/g, "\\|");
+    return String(value || "")
+      .replace(/\\/g, "\\\\")
+      .replace(/\r?\n/g, "\\n")
+      .replace(/\|/g, "\\|");
   }
 
   function importValue(value) {
-    return String(value || "").replace(/\\\|/g, "|").replace(/\\n/g, "\n");
+    return String(value || "").replace(/\\(\\|n|\|)/g, function (_, token) {
+      if (token === "n") return "\n";
+      return token;
+    });
   }
 
   function unique(values) {
@@ -1981,6 +2068,13 @@
     testHost.TRAVEL_LOG_TEST_HOOKS.normalizeEntries = normalizeEntries;
     testHost.TRAVEL_LOG_TEST_HOOKS.parseExportLine = parseExportLine;
     testHost.TRAVEL_LOG_TEST_HOOKS.importTime = importTime;
+    testHost.TRAVEL_LOG_TEST_HOOKS.parseFreeformEvents = parseFreeformEvents;
+    testHost.TRAVEL_LOG_TEST_HOOKS.importLocations = importLocations;
+    testHost.TRAVEL_LOG_TEST_HOOKS.buildExportText = buildExportText;
+    testHost.TRAVEL_LOG_TEST_HOOKS.exportValue = exportValue;
+    testHost.TRAVEL_LOG_TEST_HOOKS.importValue = importValue;
+    testHost.TRAVEL_LOG_TEST_HOOKS.normalizeImportLine = normalizeImportLine;
+    testHost.TRAVEL_LOG_TEST_HOOKS.importEntriesFromText = importEntriesFromText;
     testHost.TRAVEL_LOG_TEST_HOOKS.groupByTrip = groupByTrip;
     testHost.TRAVEL_LOG_TEST_HOOKS.applyRenamedTripResources = applyRenamedTripResources;
     testHost.TRAVEL_LOG_TEST_HOOKS.tripResources = function () {

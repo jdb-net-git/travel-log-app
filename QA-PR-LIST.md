@@ -32,7 +32,7 @@ Status: **skipped** on 2026-12-05. Not implemented. The GitHub pull requests are
 
 ## 3. Wrong dates or a blank screen in everyday use
 
-Status: **verified** on 2026-12-05. Combined in the working tree. The GitHub pull requests are still open.
+Status: **verified** and pushed on 2026-12-05 as commit `86ac392`. The GitHub pull requests are still open.
 
 | PR | Status | What it protects |
 |----|--------|------------------|
@@ -45,25 +45,25 @@ Status: **verified** on 2026-12-05. Combined in the working tree. The GitHub pul
 
 ## 4. Text import mangling details
 
-This only matters if you import itineraries from text files. Status: **pending**
+This only matters if you import itineraries from text files. Status: **verified** on 2026-12-05. Combined in the working tree. The GitHub pull requests are still open.
 
 | PR | Status | What it protects |
 |----|--------|------------------|
-| [#11](https://github.com/jdb-net-git/travel-log-app/pull/11) | pending | Dates like 5/3/2027 are saved with the wrong year. |
-| [#14](https://github.com/jdb-net-git/travel-log-app/pull/14) | pending | Times at the start of a line, or in 24-hour format, are dropped. |
-| [#16](https://github.com/jdb-net-git/travel-log-app/pull/16) | pending | Times at the start of a line, or in 24-hour format, are dropped. |
-| [#19](https://github.com/jdb-net-git/travel-log-app/pull/19) | pending | Ordinary words get turned into fake stops ("Relax" becomes LAX). |
-| [#18](https://github.com/jdb-net-git/travel-log-app/pull/18) | pending | Email addresses, asterisks, Windows file paths and date-like trip titles get rewritten. |
-| [#9](https://github.com/jdb-net-git/travel-log-app/pull/9) | pending | Email addresses, asterisks, Windows file paths and date-like trip titles get rewritten. |
-| [#7](https://github.com/jdb-net-git/travel-log-app/pull/7) | pending | Email addresses, asterisks, Windows file paths and date-like trip titles get rewritten. |
-| [#24](https://github.com/jdb-net-git/travel-log-app/pull/24) | pending | Email addresses, asterisks, Windows file paths and date-like trip titles get rewritten. |
-| [#4](https://github.com/jdb-net-git/travel-log-app/pull/4) | pending | Replace All on an import leaves the old trip files behind. |
+| [#11](https://github.com/jdb-net-git/travel-log-app/pull/11) | verified | Dates like 5/3/2027 are saved with the wrong year. |
+| [#14](https://github.com/jdb-net-git/travel-log-app/pull/14) | verified | Times at the start of a line, or in 24-hour format, are dropped. |
+| [#16](https://github.com/jdb-net-git/travel-log-app/pull/16) | verified | Times at the start of a line, or in 24-hour format, are dropped. |
+| [#19](https://github.com/jdb-net-git/travel-log-app/pull/19) | verified | Ordinary words get turned into fake stops ("Relax" becomes LAX). |
+| [#18](https://github.com/jdb-net-git/travel-log-app/pull/18) | verified | Email addresses, asterisks, Windows file paths and date-like trip titles get rewritten. |
+| [#9](https://github.com/jdb-net-git/travel-log-app/pull/9) | verified | Email addresses, asterisks, Windows file paths and date-like trip titles get rewritten. |
+| [#7](https://github.com/jdb-net-git/travel-log-app/pull/7) | verified | Email addresses, asterisks, Windows file paths and date-like trip titles get rewritten. |
+| [#24](https://github.com/jdb-net-git/travel-log-app/pull/24) | verified | Email addresses, asterisks, Windows file paths and date-like trip titles get rewritten. |
+| [#4](https://github.com/jdb-net-git/travel-log-app/pull/4) | verified | Replace All on an import leaves the old trip files behind. |
 
 ## Processing notes
 
 - Work one group at a time. Combine that group's changes in the working tree, then test them together.
 - Do not merge the original pull requests until the combined change is verified and explicitly approved.
-- Group 1 is on `main` as commit `8905464`. Group 2 was skipped. Group 3 is verified in the working tree. Group 4 is still pending.
+- Group 1 is on `main` as commit `8905464`. Group 2 was skipped. Group 3 is on `main` as commit `86ac392`. Group 4 is verified.
 
 ### Group 1 work log
 
@@ -99,3 +99,16 @@ Combined into the working tree instead of merging the six pull requests. Pull re
 - Dates and times inserted into the trip list are escaped.
 
 Checked with `node tests/group3-dates.js` and `node tests/group1-data-loss.js`. Click-through in debug Chrome at `http://127.0.0.1:8765` with `travel-log.js?v=58`: a new event saved as the local day (2026-12-05), Arrive Madrid kept `13:50` and still showed 1:50 PM, February 31 and month 13 stayed in the edit fields and after save, `nope` stayed, `9:00` saved as `09:00` and displayed 9:00 AM, and Alaska and Spain stayed on screen. The QA trip used for that click-through was deleted afterward.
+
+### Group 4 work log
+
+Combined into the working tree instead of merging the nine pull requests. Pull request #1's escaped-pipe splitter was not copied. The existing field split already leaves a backslash-escaped pipe in one field, and `exportValue` / `importValue` restore it.
+
+- A slash date keeps its year, including a two-digit year such as `4/8/27`. That year applies to the following lines. A year written in the trip heading still applies when a date omits one. A hyphen range such as `5/3-11` is not read as a year.
+- A clock at the start of a line is kept, in 12-hour or 24-hour form. `1:50 PM` is stored as `13:50`. `13:50` stays `13:50`. `25:30` and `13:60` are not stored as times.
+- Known places match whole words. `Relax` does not become LAX, and `Friendship` or `Shipping` does not become Ship. A longer hotel name replaces the shorter known place inside it.
+- An email address stays. A clock written as `@ 3 PM` still becomes "at" and keeps the time. Asterisks stay, except leading bullet stars. A trip title that looks like a date stays the trip title when the next line is an exported event. A freeform line such as `5/8 Fly to Seattle` stays an event.
+- A Windows path in exported notes round-trips. An older export that used `\n` for a line break still restores that line break.
+- Replace All clears trip links and attachments and keeps only the file's events. Add keeps existing events and trip files. A file with no dated events changes nothing. App settings stay either way.
+
+Checked with `node tests/group4-import.js`, `node tests/group3-dates.js`, and `node tests/group1-data-loss.js`. Click-through in debug Chrome at `http://127.0.0.1:8765` with `travel-log.js?v=59`: pasted `5/3/2027 13:50` saved LAX at 1:50 PM on 2027-05-03, `Relax at the Parador` stayed Parador, `hotels@radisson.com` stayed, `* 5/8 Stay at 5* hotel` imported with the star, a date-shaped title `5/3 Spain` stayed a trip, and a Windows path survived a TXT export and import. Replace All showed the links-and-attachments warning, left only the file's event, and dropped the QA trip link. The sample Alaska and Spain trips were restored afterward.

@@ -26,7 +26,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=58" defer></script>
+<script src="./travel-log.js?v=59" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
@@ -162,12 +162,14 @@ Import is handled by:
 
 The parser recognizes:
 
-- Trip headings as non-date lines.
-- Dates like `Wed 6/3`, `5/8`, `Thurs 6/4`.
-- Years in trip headings, such as `Spain 2026 Trip`.
+- Trip headings, including a title that looks like a date when the next line is an exported event.
+- Dates like `Wed 6/3`, `5/8`, `Thurs 6/4`, `5/3/2027`, and `4/8/27`. A slash year applies to the following lines. A year in a trip heading, such as `Spain 2026 Trip`, still applies when a later date omits one.
 - Route-style lines like `LAX - Madrid`.
-- Known place names including `LAX`, `Madrid`, `Bilbao`, `Santiago`, `Seattle`, `Ship`, `Train`, `Radisson Collection`, and `Parador`.
-- Times such as `@ 10 AM`, `1:50 PM`, `4:45 PM`.
+- Known place names as whole words: `LAX`, `Madrid`, `Bilbao`, `Santiago`, `Seattle`, `Ship`, `Train`, `Radisson Collection`, and `Parador`.
+- Times at the start of a line or after words, in 12-hour or 24-hour form, such as `4:45 PM`, `@ 10 AM`, and `13:50`.
+- Email addresses and asterisks in the text. Leading bullets are still removed.
+- Windows paths and pipe characters in an exported file. A backslash before `n` in an older export still becomes a line break.
+- Replace All removes trip links and attachments with the events. Add leaves them in place. A file with no dated events changes nothing.
 
 ## Deployment
 

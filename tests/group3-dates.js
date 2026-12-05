@@ -171,7 +171,7 @@ assert(imported && imported.time === "13:50" && imported.date === "2027-05-04", 
 var oddImport = api.parseExportLine("2026-02-31 | Time: nope | Location: Madrid | Description: Keep", "Spain 2027 Trip");
 assert(oddImport && oddImport.date === "2026-02-31" && oddImport.time === "nope", "an exported odd date and time stay as written");
 assert(api.importTime("Fly to Madrid @ 1:50 PM") === "13:50", "a freeform afternoon time is stored as 13:50");
-assert(api.importTime("Board train 10:00") === "", "a 24-hour time without AM or PM is left for the import fixes");
+assert(api.importTime("Board train 10:00") === "10:00", "a 24-hour time after words is kept");
 
 var placeSandbox = {
   console: console,
