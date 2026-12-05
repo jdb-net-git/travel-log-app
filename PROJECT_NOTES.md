@@ -26,7 +26,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=54" defer></script>
+<script src="./travel-log.js?v=57" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script.
@@ -43,6 +43,14 @@ This means:
 
 - Edits persist across browser refreshes.
 - Links and attachments are stored in browser data. Attachments are data URLs. IndexedDB is the durable path for larger mobile restores because localStorage can reject larger attachment backups on iOS.
+- A redraw, including search, does not write storage. Writes happen from an edit, import, restore, settings change, or the first save of the sample itinerary when the browser has no stored trips.
+- If IndexedDB cannot be read, the app shows the last local copy, or an empty list, and does not write. Edits stay blocked so a failed load cannot replace saved trips with the sample itinerary.
+- IndexedDB writes are queued. An older snapshot cannot commit after a newer one. A localStorage quota failure rolls the local keys back together.
+- Cancelling a save or restore drops that in-flight change. A restore cancelled while its write is still committing is rolled back.
+- Renaming a trip onto an existing name keeps both trips' links and attachments.
+- A trip that still has links or attachments stays on the itinerary after its last event is deleted.
+- A backup file that finishes after the tap has expired stays on screen until Save Backup is tapped. The download anchor and blob URL stay available for 60 seconds.
+- The destination page uses the newer of IndexedDB and localStorage, including an empty IndexedDB snapshot when its timestamp is newer.
 - Data is per browser/device.
 - Nginx only serves static files; it does not store centralized trip data.
 - Clearing browser site data will reset the app to seeded sample data.

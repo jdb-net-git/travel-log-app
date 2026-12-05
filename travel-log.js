@@ -8,6 +8,14 @@
   var tripResources = localState.tripResources || {};
   var appSettings = localState.appSettings || defaultSettings();
   var storageReady = false;
+  var storageSettled = false;
+  var storageWritable = false;
+  var pendingSave = false;
+  var loadedFromStorage = false;
+  var queuedClicks = [];
+  var modalActionId = 0;
+  var applyLocked = false;
+  var saveQueue = Promise.resolve(true);
 
   function sampleEntries() {
     return [
@@ -33,25 +41,70 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     initializeStorage().then(function () {
+      var clicks = queuedClicks.splice(0);
+      clicks.forEach(function (event) {
+        if (!event || !event.target || !event.target.closest) return;
+        onClick(event);
+      });
       render();
     });
-    document.addEventListener("click", onClick);
+    document.addEventListener("click", function (event) {
+      if (!storageReady) {
+        queuedClicks.push(event);
+        return;
+      }
+      onClick(event);
+    });
     document.addEventListener("change", onChange);
     var searchInput = document.querySelector('[type="search"]');
     if (searchInput) {
-      searchInput.addEventListener("input", render);
+      searchInput.addEventListener("input", function () {
+        if (!storageReady || applyLocked) return;
+        render();
+      });
     }
   });
 
   function onClick(event) {
+    var locationLink = event.target.closest ? event.target.closest("a.location-link") : null;
+    if (locationLink && locationLink.href && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      var href = locationLink.href;
+      var leftPage = false;
+      function openLocation() {
+        if (leftPage) return;
+        leftPage = true;
+        window.location.href = href;
+      }
+      setTimeout(openLocation, 4000);
+      flushSaves().then(openLocation, openLocation);
+      return;
+    }
+
     var control = event.target.closest("[data-action]");
     var action = control ? control.getAttribute("data-action") : "";
+    if (action === "close-modal" || event.target.className === "modal-backdrop") {
+      dismissModal();
+      return;
+    }
+    if (applyLocked) return;
+    if (action && isBlockedAction(action)) {
+      event.preventDefault();
+      var exportReason = exportBlockReason();
+      if (exportReason && isExportAction(action)) {
+        showMessage(storageSettled ? "Storage Unavailable" : "Still Loading", exportReason);
+      } else {
+        showMessage(storageSettled ? "Storage Unavailable" : "Still Loading", storageSettled
+          ? "Saved trips could not be read. Reload this page before editing so existing trips are not overwritten."
+          : "Trips are still loading. Try again in a moment.");
+      }
+      return;
+    }
     if (action === "add") showForm();
     if (action === "settings") showSettings();
     if (action === "readme") showReadme();
     if (action === "edit-entry") showForm(control.getAttribute("data-id"));
     if (action === "edit-trip") showTripForm(control.getAttribute("data-trip"));
-    if (action === "close-modal") closeModal();
     if (action === "save-entry") saveEntry(event);
     if (action === "delete-entry") confirmDeleteEntry(event);
     if (action === "confirm-delete-entry") deleteEntry(event);
@@ -66,6 +119,7 @@
     if (action === "export-text") exportTextFile();
     if (action === "backup") showBackupChoice();
     if (action === "create-backup") createBackupFile();
+    if (action === "save-ready-download") saveReadyDownload();
     if (action === "choose-restore-file") chooseRestoreFile();
     if (action === "confirm-restore-backup") restoreBackupFile();
     if (action === "open-attachment") openAttachment(control, event);
@@ -78,7 +132,6 @@
     if (action === "approve-import") approveImport();
     if (action === "reload-sample-data") confirmReloadSampleData();
     if (action === "confirm-reload-sample-data") reloadSampleData();
-    if (event.target.className === "modal-backdrop") closeModal();
   }
 
   function onChange(event) {
@@ -90,15 +143,14 @@
 
   function render() {
     var container = document.querySelector(".trips");
-    if (!container) return;
-    saveEntries();
+    if (!container || !storageSettled) return;
     var searchInput = document.querySelector('[type="search"]');
     var query = searchInput ? searchInput.value.trim().toLowerCase() : "";
     var visibleEntries = query ? entries.filter(function (entry) {
       return searchableText(entry).indexOf(query) !== -1;
     }) : entries;
     var html = "";
-    groupByTrip(visibleEntries).forEach(function (group) {
+    tripGroupsForRender(visibleEntries, !!query).forEach(function (group) {
       var trip = group[0];
       var tripEntries = sortByDate(group[1]);
       html += '<section class="trip"><div class="trip-heading"><div><h2>' + esc(trip) + "</h2><span>" + tripEntries.length + (tripEntries.length === 1 ? " event" : " events") + '</span></div><button class="edit-button" type="button" data-action="edit-trip" data-trip="' + esc(trip) + '">Edit</button></div>' + renderTripResources(trip) + '<div class="events">';
@@ -168,10 +220,7 @@
     var modal = event.target.closest(".modal");
     var method = modal.querySelector('[name="descriptionSearchMethod"]').value;
     appSettings = normalizeSettings({ descriptionSearchMethod: method });
-    saveEntries().then(function () {
-      closeModal();
-      render();
-    });
+    persistAndRender();
   }
 
   function chooseImportFile() {
@@ -222,8 +271,7 @@
     }
     entries = replaceAll ? imported : entries.concat(imported);
     window.pendingImportFileText = "";
-    closeModal();
-    render();
+    persistAndRender();
   }
 
   function parseImportText() {
@@ -254,8 +302,7 @@
       entries.push(pending[Number(checked[i].getAttribute("data-import-index"))]);
     }
     window.pendingImportEntries = [];
-    closeModal();
-    render();
+    persistAndRender();
   }
 
   function confirmReloadSampleData() {
@@ -273,10 +320,7 @@
       localStorage.removeItem(storageMetaKey);
     } catch (error) {
     }
-    saveEntries().then(function () {
-      closeModal();
-      render();
-    });
+    persistAndRender();
   }
 
   function showTripForm(tripName) {
@@ -314,9 +358,11 @@
     var keptLinks = existingLinksFromModal(modal, editing);
     var newLink = linkFromModal(modal);
     var links = newLink ? keptLinks.concat([newLink]) : keptLinks;
+    var actionId = modalActionId;
     saveButton.disabled = true;
     saveButton.textContent = "Saving";
-    readAttachmentFiles(modal.querySelector('[name="attachments"]')).then(function (newAttachments) {
+    return readAttachmentFiles(modal.querySelector('[name="attachments"]')).then(function (newAttachments) {
+      if (actionId !== modalActionId) return;
       var next = item(trip, date, time, location, description, notes, id, keptAttachments.concat(newAttachments), links);
       if (id) {
         entries = entries.map(function (entry) {
@@ -325,9 +371,9 @@
       } else {
         entries.push(next);
       }
-      closeModal();
-      render();
-    }).catch(function () {
+      return persistAndRender();
+    }, function () {
+      if (actionId !== modalActionId) return;
       saveButton.disabled = false;
       saveButton.textContent = "Save";
       showMessage("Attachment Error", "One or more attachments could not be read.");
@@ -341,8 +387,7 @@
     entries = entries.filter(function (entry) {
       return entry.id !== id;
     });
-    closeModal();
-    render();
+    persistAndRender();
   }
 
   function confirmDeleteEntry(event) {
@@ -399,8 +444,7 @@
         })
       };
     }
-    closeModal();
-    render();
+    persistAndRender();
   }
 
   function saveTrip(event) {
@@ -413,21 +457,19 @@
     var keptLinks = existingLinksFromModal(modal, current);
     var newLink = linkFromModal(modal);
     var links = newLink ? keptLinks.concat([newLink]) : keptLinks;
+    var actionId = modalActionId;
     saveButton.disabled = true;
     saveButton.textContent = "Saving";
-    readAttachmentFiles(modal.querySelector('[name="attachments"]')).then(function (newAttachments) {
+    return readAttachmentFiles(modal.querySelector('[name="attachments"]')).then(function (newAttachments) {
+      if (actionId !== modalActionId) return;
       entries = entries.map(function (entry) {
         if (entry.trip !== originalTrip) return entry;
         return item(nextTrip, entry.date, entry.time, entry.location, entry.description, entry.notes, entry.id, entry.attachments, entry.links);
       });
-      if (nextTrip !== originalTrip) delete tripResources[originalTrip];
-      tripResources[nextTrip] = {
-        attachments: keptAttachments.concat(newAttachments),
-        links: links
-      };
-      closeModal();
-      render();
-    }).catch(function () {
+      applyRenamedTripResources(originalTrip, nextTrip, keptAttachments.concat(newAttachments), links);
+      return persistAndRender();
+    }, function () {
+      if (actionId !== modalActionId) return;
       saveButton.disabled = false;
       saveButton.textContent = "Save";
       showMessage("Attachment Error", "One or more attachments could not be read.");
@@ -469,11 +511,11 @@
       return entry.trip !== originalTrip;
     });
     delete tripResources[originalTrip];
-    closeModal();
-    render();
+    persistAndRender();
   }
 
   function showBackupChoice() {
+    if (exportBlocked()) return;
     showModal(
       '<section class="modal"><h2>Backup</h2><p class="description">Back up or restore trips, events, links, and attachments on this device. Choose a trip for backup, or leave ALL TRIPS selected.</p>' +
         renderTripScopePicker("backupTripScope", "Trips to back up") +
@@ -482,6 +524,7 @@
   }
 
   function createBackupFile() {
+    if (exportBlocked()) return;
     var tripName = selectedTripScope("backupTripScope");
     var scoped = scopeDataForTrip(tripName);
     var payload = {
@@ -497,18 +540,55 @@
     var filename = "travel-log-backup-" +
       (tripName ? slugForFilename(tripName) + "-" : "") +
       today() + ".json";
+    var plain = new Blob([json], { type: "application/json;charset=utf-8" });
+    var actionId = modalActionId;
+    function finish(blob, name) {
+      if (actionId !== modalActionId) return;
+      deliverDownload(blob, name);
+    }
     if (window.CompressionStream) {
       compressText(json).then(function (blob) {
-        downloadBlob(blob, filename + ".gz");
-        closeModal();
+        finish(blob, filename + ".gz");
       }).catch(function () {
-        downloadBlob(new Blob([json], { type: "application/json;charset=utf-8" }), filename);
-        closeModal();
+        finish(plain, filename);
       });
     } else {
-      downloadBlob(new Blob([json], { type: "application/json;charset=utf-8" }), filename);
-      closeModal();
+      finish(plain, filename);
     }
+  }
+
+  // Gzip finishes after the tap. Safari and Firefox drop a programmatic
+  // download once that user gesture expires, and they do it without an error.
+  function gestureAllowsDownload() {
+    try {
+      if (typeof navigator === "undefined" || !navigator.userActivation) return true;
+      return navigator.userActivation.isActive !== false;
+    } catch (error) {
+      return true;
+    }
+  }
+
+  function deliverDownload(blob, filename) {
+    if (!gestureAllowsDownload()) {
+      showModal(
+        '<section class="modal"><h2>Backup Ready</h2><p class="description">The backup file is ready. Save it now so this copy is stored on the device.</p><div class="modal-actions"><button type="button" data-action="save-ready-download">Save Backup</button><button type="button" data-action="close-modal">Close</button></div></section>'
+      );
+      window.pendingDownloadBlob = blob;
+      window.pendingDownloadFilename = filename;
+      return;
+    }
+    downloadBlob(blob, filename);
+    closeModal();
+  }
+
+  function saveReadyDownload() {
+    var blob = window.pendingDownloadBlob;
+    var filename = window.pendingDownloadFilename || "travel-log-backup.json";
+    if (!blob) return;
+    downloadBlob(blob, filename);
+    window.pendingDownloadBlob = null;
+    window.pendingDownloadFilename = "";
+    closeModal();
   }
 
   function chooseRestoreFile() {
@@ -529,23 +609,44 @@
 
   function restoreBackupFile() {
     var file = window.pendingBackupRestoreFile;
-    if (!file) return;
-    readBackupFile(file).then(function (backup) {
+    if (!file) return Promise.resolve();
+    var actionId = modalActionId;
+    var previousEntries = entries;
+    var previousResources = tripResources;
+    var previousSettings = appSettings;
+    return readBackupFile(file).then(function (backup) {
+      if (actionId !== modalActionId) return;
       if (!backup || !Array.isArray(backup.entries)) throw new Error("Invalid backup");
+      applyLocked = true;
       entries = normalizeEntries(backup.entries);
       tripResources = normalizeTripResources(backup.tripResources || {});
       appSettings = normalizeSettings(backup.appSettings || {});
       window.pendingBackupRestoreFile = null;
-      return saveEntries().then(function () {
-        closeModal();
+      return saveEntries().then(function (saved) {
+        if (actionId !== modalActionId) {
+          entries = previousEntries;
+          tripResources = previousResources;
+          appSettings = previousSettings;
+          return saveEntries();
+        }
+        return saved;
+      }).then(function (saved) {
+        applyLocked = false;
+        if (actionId === modalActionId) closeModal();
         render();
+        if (saved === false) {
+          showMessage("Storage Full", "The browser rejected storing this change. Free some site storage, then save again before leaving this page.");
+        }
       });
     }).catch(function () {
+      applyLocked = false;
+      if (actionId !== modalActionId) return;
       showMessage("Restore Failed", "That backup file could not be restored.");
     });
   }
 
   function askPdfNotes() {
+    if (exportBlocked()) return;
     showModal(
       '<section class="modal"><h2>PDF Export</h2><p class="description">Choose which trip to include, then whether entry notes appear in the PDF.</p>' +
         renderTripScopePicker("pdfTripScope", "Trips to include") +
@@ -554,6 +655,7 @@
   }
 
   function openPdfTab(includeNotes) {
+    if (exportBlocked()) return;
     var tripName = selectedTripScope("pdfTripScope");
     var list = entriesForTripScope(tripName);
     closeModal();
@@ -574,7 +676,7 @@
       '</style></head><body><p class="print-note">Opening PDF dialog...</p><h1>Travel Log Printed: ' + esc(formatPrintedAt(new Date())) +
       (tripName ? " — " + esc(tripName) : "") + "</h1>";
 
-    groupByTrip(list).forEach(function (group) {
+    groupsForScope(list, tripName).forEach(function (group) {
       var trip = group[0];
       html += '<section class="trip"><h2>' + esc(trip) + '</h2>';
       var previous = null;
@@ -603,9 +705,45 @@
   }
 
   function knownTripNames() {
-    return unique(entries.map(function (entry) {
+    var names = entries.map(function (entry) {
       return entry.trip || "";
-    }).filter(Boolean)).sort(function (a, b) {
+    });
+    resourceOnlyTripNames(Object.create(null)).forEach(function (trip) {
+      names.push(trip);
+    });
+    return unique(names.filter(Boolean)).sort(function (a, b) {
+      return a.localeCompare(b);
+    });
+  }
+
+  function tripGroupsForRender(visibleEntries, searching) {
+    var groups = groupByTrip(visibleEntries);
+    if (searching) return groups;
+    return appendResourceOnlyGroups(groups, "");
+  }
+
+  function groupsForScope(list, tripName) {
+    return appendResourceOnlyGroups(groupByTrip(list), tripName || "");
+  }
+
+  function appendResourceOnlyGroups(groups, tripName) {
+    var seen = Object.create(null);
+    groups.forEach(function (group) {
+      seen[group[0]] = true;
+    });
+    resourceOnlyTripNames(seen).forEach(function (trip) {
+      if (tripName && !tripNamesMatch(trip, tripName)) return;
+      groups.push([trip, []]);
+    });
+    return groups;
+  }
+
+  function resourceOnlyTripNames(seen) {
+    return Object.keys(tripResources).filter(function (trip) {
+      if (seen[trip]) return false;
+      var record = tripResourceRecord(trip);
+      return entryAttachments(record).length || entryLinks(record).length;
+    }).sort(function (a, b) {
       return a.localeCompare(b);
     });
   }
@@ -625,9 +763,14 @@
   }
 
   function entriesForTripScope(tripName) {
-    if (!tripName) return entries.slice();
-    return entries.filter(function (entry) {
-      return entry.trip === tripName;
+    return entriesMatchingTrip(entries, tripName);
+  }
+
+  function entriesMatchingTrip(list, tripName) {
+    var source = list || [];
+    if (!tripName) return source.slice();
+    return source.filter(function (entry) {
+      return tripNamesMatch(entry.trip, tripName);
     });
   }
 
@@ -638,13 +781,18 @@
         tripResources: tripResources
       };
     }
-    var scopedEntries = entriesForTripScope(tripName);
     var scopedResources = {};
-    if (tripResources[tripName]) scopedResources[tripName] = tripResources[tripName];
+    Object.keys(tripResources || {}).forEach(function (name) {
+      if (tripNamesMatch(name, tripName)) scopedResources[name] = tripResources[name];
+    });
     return {
-      entries: scopedEntries,
+      entries: entriesForTripScope(tripName),
       tripResources: scopedResources
     };
+  }
+
+  function tripNamesMatch(left, right) {
+    return String(left || "").toLowerCase() === String(right || "").toLowerCase();
   }
 
   function slugForFilename(value) {
@@ -657,6 +805,7 @@
   }
 
   function exportTextFile() {
+    if (exportBlocked()) return;
     var text = buildExportText();
     var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     var url = URL.createObjectURL(blob);
@@ -1054,7 +1203,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=56\" defer></script>",
+      "<script src=\"./travel-log.js?v=57\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -1086,7 +1235,7 @@
   }
 
   function tripResourceRecord(trip) {
-    var record = tripResources[trip] || {};
+    var record = Object.prototype.hasOwnProperty.call(tripResources, trip) ? tripResources[trip] : {};
     return {
       attachments: entryAttachments(record),
       links: entryLinks(record)
@@ -1139,6 +1288,7 @@
   }
 
   function showModal(html) {
+    modalActionId += 1;
     closeModal();
     var wrapper = document.createElement("div");
     wrapper.className = "modal-backdrop";
@@ -1147,8 +1297,15 @@
   }
 
   function closeModal() {
+    window.pendingDownloadBlob = null;
+    window.pendingDownloadFilename = "";
     var modal = document.querySelector(".modal-backdrop");
-    if (modal) modal.parentNode.removeChild(modal);
+    if (modal && modal.parentNode) modal.parentNode.removeChild(modal);
+  }
+
+  function dismissModal() {
+    modalActionId += 1;
+    closeModal();
   }
 
   function showMessage(title, message) {
@@ -1159,41 +1316,197 @@
     return { id: id || createId(), trip: trip, date: date, time: time, location: location, description: description, notes: notes, attachments: attachments || [], links: links || [] };
   }
 
+  function isMutatingAction(action) {
+    return {
+      "add": true,
+      "settings": true,
+      "edit-entry": true,
+      "edit-trip": true,
+      "save-entry": true,
+      "delete-entry": true,
+      "confirm-delete-entry": true,
+      "delete-checked-attachments": true,
+      "save-trip": true,
+      "save-settings": true,
+      "start-delete-trip": true,
+      "confirm-delete-trip": true,
+      "choose-restore-file": true,
+      "confirm-restore-backup": true,
+      "import": true,
+      "choose-import-file": true,
+      "import-file-add": true,
+      "import-file-replace": true,
+      "confirm-import-file-replace": true,
+      "parse-import": true,
+      "approve-import": true,
+      "reload-sample-data": true,
+      "confirm-reload-sample-data": true
+    }[action] === true;
+  }
+
+  function isExportAction(action) {
+    return {
+      "export": true,
+      "export-pdf-with-notes": true,
+      "export-pdf-without-notes": true,
+      "export-text": true,
+      "backup": true,
+      "create-backup": true
+    }[action] === true;
+  }
+
+  function exportBlockReason() {
+    if (!storageSettled) return "Trips are still loading. Try again in a moment.";
+    if (!storageWritable && !(localState && localState.entries)) {
+      return "Saved trips could not be read. Reload this page before exporting so an empty file does not replace them later.";
+    }
+    return "";
+  }
+
+  function exportBlocked() {
+    var reason = exportBlockReason();
+    if (!reason) return false;
+    showMessage(storageSettled ? "Storage Unavailable" : "Still Loading", reason);
+    return true;
+  }
+
+  function isBlockedAction(action) {
+    if (!action) return false;
+    if (isMutatingAction(action) && !storageWritable) return true;
+    if (isExportAction(action) && exportBlockReason()) return true;
+    return false;
+  }
+
+  function chooseStoredState(localSnapshot, indexedSnapshot) {
+    var localEntries = localSnapshot && localSnapshot.entries;
+    if (indexedSnapshot && Array.isArray(indexedSnapshot.entries) && (!localEntries || Number(indexedSnapshot.updatedAt || 0) >= Number(localSnapshot && localSnapshot.updatedAt || 0))) {
+      return "indexed";
+    }
+    if (localEntries) return "local";
+    return "empty";
+  }
+
+  function applyRenamedTripResources(originalTrip, nextTrip, attachments, links) {
+    var mergedAttachments = (attachments || []).slice();
+    var mergedLinks = (links || []).slice();
+    if (nextTrip !== originalTrip && Object.prototype.hasOwnProperty.call(tripResources, nextTrip)) {
+      var existing = tripResourceRecord(nextTrip);
+      mergedAttachments = existing.attachments.concat(mergedAttachments);
+      mergedLinks = existing.links.concat(mergedLinks);
+    }
+    if (nextTrip !== originalTrip) delete tripResources[originalTrip];
+    tripResources[nextTrip] = {
+      attachments: mergedAttachments,
+      links: mergedLinks
+    };
+  }
+
   function initializeStorage() {
     return loadIndexedState().then(function (indexedState) {
-      if (indexedState && indexedState.entries && (!localState.entries || indexedState.updatedAt >= localState.updatedAt)) {
+      var choice = chooseStoredState(localState, indexedState);
+      if (choice === "indexed") {
         entries = indexedState.entries;
         tripResources = indexedState.tripResources || {};
         appSettings = indexedState.appSettings || defaultSettings();
-      } else if (localState.entries) {
-        return saveIndexedState(localState);
+        loadedFromStorage = true;
+      } else if (choice === "local") {
+        loadedFromStorage = true;
       }
+      storageWritable = true;
+      if (choice === "local") return enqueueIndexedWrite(localState);
     }).catch(function () {
-      return null;
+      storageWritable = false;
+      if (localState.entries) {
+        entries = localState.entries;
+        loadedFromStorage = true;
+      } else {
+        entries = [];
+        tripResources = {};
+        appSettings = defaultSettings();
+      }
     }).then(function () {
       storageReady = true;
+      storageSettled = true;
+      if (!storageWritable) {
+        showMessage(
+          "Storage Unavailable",
+          localState.entries
+            ? "The full saved copy could not be read. Showing the last copy this browser could open. Reload before editing so newer trips are not overwritten."
+            : "Saved trips could not be read. Reload this page before editing so existing trips are not overwritten."
+        );
+        return;
+      }
+      if (pendingSave || !loadedFromStorage) return saveEntries();
+    });
+  }
+
+  function persistAndRender() {
+    return saveEntries().then(function (saved) {
+      if (!applyLocked) closeModal();
+      render();
+      if (saved === false) {
+        showMessage("Storage Full", "The browser rejected storing this change. Free some site storage, then save again before leaving this page.");
+      }
+      return saved;
     });
   }
 
   function saveEntries() {
-    if (!storageReady) return Promise.resolve();
+    if (!storageReady) {
+      pendingSave = true;
+      return Promise.resolve(true);
+    }
+    if (!storageWritable) return Promise.resolve(false);
+    pendingSave = false;
     var state = {
       entries: normalizeEntries(entries),
       tripResources: normalizeTripResources(tripResources),
       appSettings: normalizeSettings(appSettings),
       updatedAt: Date.now()
     };
+    var localOk = writeLocalState(state);
+    return enqueueIndexedWrite(state).then(function (indexedOk) {
+      return localOk || indexedOk;
+    });
+  }
+
+  function writeLocalState(state) {
+    var keys = [storageKey, storageKey + "-trips", storageKey + "-settings", storageMetaKey];
+    var previous = [];
+    var index;
     try {
+      for (index = 0; index < keys.length; index += 1) previous.push(localStorage.getItem(keys[index]));
       localStorage.setItem(storageKey, JSON.stringify(state.entries));
       localStorage.setItem(storageKey + "-trips", JSON.stringify(state.tripResources));
       localStorage.setItem(storageKey + "-settings", JSON.stringify(state.appSettings));
       localStorage.setItem(storageMetaKey, JSON.stringify({ updatedAt: state.updatedAt }));
+      return true;
     } catch (error) {
-      // Mobile browsers can reject larger backups with attachments. IndexedDB below is the durable path.
+      for (index = 0; index < previous.length; index += 1) {
+        try {
+          if (previous[index] === null || typeof previous[index] === "undefined") localStorage.removeItem(keys[index]);
+          else localStorage.setItem(keys[index], previous[index]);
+        } catch (restoreError) {}
+      }
+      return false;
     }
-    return saveIndexedState(state).catch(function () {
-      return null;
+  }
+
+  function enqueueIndexedWrite(state) {
+    var write = saveQueue.then(function () {
+      return saveIndexedState(state).then(function () {
+        return true;
+      }, function () {
+        return false;
+      });
     });
+    saveQueue = write;
+    return write;
+  }
+
+  function flushSaves() {
+    if (storageReady && storageWritable) saveEntries();
+    return saveQueue;
   }
 
   function loadEntries() {
@@ -1228,36 +1541,65 @@
       return new Promise(function (resolve, reject) {
         var transaction = db.transaction(databaseStore, "readonly");
         var request = transaction.objectStore(databaseStore).get(storageKey);
+        var settled = false;
+        var snapshot = null;
+        function finish(ok, value) {
+          if (settled) return;
+          settled = true;
+          closeDatabase(db);
+          if (ok) resolve(value);
+          else reject(value);
+        }
         request.onsuccess = function () {
           var value = request.result;
-          resolve(value && Array.isArray(value.entries) ? {
+          snapshot = value && Array.isArray(value.entries) ? {
             entries: normalizeEntries(value.entries),
             tripResources: normalizeTripResources(value.tripResources || {}),
             appSettings: normalizeSettings(value.appSettings || {}),
             updatedAt: Number(value.updatedAt || 0)
-          } : null);
+          } : null;
         };
-        request.onerror = function () { reject(request.error); };
+        request.onerror = function () { finish(false, request.error); };
+        transaction.oncomplete = function () { finish(true, snapshot); };
+        transaction.onerror = function () { finish(false, transaction.error || request.error); };
+        transaction.onabort = function () { finish(false, transaction.error || new Error("IndexedDB read aborted")); };
       });
     });
   }
 
   function saveIndexedState(state) {
-    if (!window.indexedDB) return Promise.resolve();
+    if (!window.indexedDB) return Promise.reject(new Error("IndexedDB unavailable"));
     return openDatabase().then(function (db) {
       return new Promise(function (resolve, reject) {
         var transaction = db.transaction(databaseStore, "readwrite");
-        transaction.oncomplete = function () { resolve(); };
-        transaction.onerror = function () { reject(transaction.error); };
-        transaction.objectStore(databaseStore).put({
+        var settled = false;
+        function finish(ok, value) {
+          if (settled) return;
+          settled = true;
+          closeDatabase(db);
+          if (ok) resolve(value);
+          else reject(value);
+        }
+        transaction.oncomplete = function () { finish(true); };
+        transaction.onerror = function () { finish(false, transaction.error); };
+        transaction.onabort = function () { finish(false, transaction.error || new Error("IndexedDB write aborted")); };
+        var request = transaction.objectStore(databaseStore).put({
           id: storageKey,
           entries: normalizeEntries(state.entries),
           tripResources: normalizeTripResources(state.tripResources || {}),
           appSettings: normalizeSettings(state.appSettings || {}),
           updatedAt: Number(state.updatedAt || Date.now())
         });
+        request.onerror = function () { finish(false, request.error); };
       });
     });
+  }
+
+  function closeDatabase(db) {
+    try {
+      db.close();
+    } catch (error) {
+    }
   }
 
   function openDatabase() {
@@ -1336,7 +1678,7 @@
   }
 
   function groupByTrip(list) {
-    var groups = {};
+    var groups = Object.create(null);
     list.forEach(function (entry) {
       if (!groups[entry.trip]) groups[entry.trip] = [];
       groups[entry.trip].push(entry);
@@ -1364,12 +1706,18 @@
   }
 
   function formatDate(value) {
-    return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(new Date(value + "T12:00:00"));
+    var parsed = new Date(String(value || "") + "T12:00:00");
+    if (isNaN(parsed.getTime())) return "Invalid date";
+    return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(parsed);
   }
 
   function formatTime(value) {
-    var parts = value.split(":");
-    return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(new Date(2026, 0, 1, Number(parts[0]), Number(parts[1])));
+    var parts = String(value || "").split(":");
+    var hours = Number(parts[0]);
+    var minutes = Number(parts[1]);
+    var parsed = new Date(2026, 0, 1, hours, minutes);
+    if (!isFinite(hours) || !isFinite(minutes) || isNaN(parsed.getTime())) return "";
+    return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(parsed);
   }
 
   function formatPrintedAt(value) {
@@ -1478,10 +1826,10 @@
     link.download = filename;
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
     setTimeout(function () {
+      if (link.parentNode) link.parentNode.removeChild(link);
       URL.revokeObjectURL(url);
-    }, 500);
+    }, 60000);
   }
 
   function today() {
@@ -1516,5 +1864,42 @@
 
   function createId() {
     return "entry-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+  }
+
+  var testHost = typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : null);
+  if (testHost && testHost.TRAVEL_LOG_TEST_HOOKS) {
+    testHost.TRAVEL_LOG_TEST_HOOKS.setState = function (nextEntries, nextResources) {
+      entries = nextEntries || [];
+      tripResources = nextResources || {};
+    };
+    testHost.TRAVEL_LOG_TEST_HOOKS.tripNamesForRender = function (visibleEntries, searching) {
+      return tripGroupsForRender(visibleEntries || [], !!searching).map(function (group) {
+        return group[0];
+      });
+    };
+    testHost.TRAVEL_LOG_TEST_HOOKS.knownTripNames = knownTripNames;
+    testHost.TRAVEL_LOG_TEST_HOOKS.entriesMatchingTrip = entriesMatchingTrip;
+    testHost.TRAVEL_LOG_TEST_HOOKS.scopeDataForTrip = scopeDataForTrip;
+    testHost.TRAVEL_LOG_TEST_HOOKS.formatDate = formatDate;
+    testHost.TRAVEL_LOG_TEST_HOOKS.formatTime = formatTime;
+    testHost.TRAVEL_LOG_TEST_HOOKS.groupByTrip = groupByTrip;
+    testHost.TRAVEL_LOG_TEST_HOOKS.applyRenamedTripResources = applyRenamedTripResources;
+    testHost.TRAVEL_LOG_TEST_HOOKS.tripResources = function () {
+      return JSON.parse(JSON.stringify(tripResources));
+    };
+    testHost.TRAVEL_LOG_TEST_HOOKS.saveEntries = saveEntries;
+    testHost.TRAVEL_LOG_TEST_HOOKS.render = render;
+    testHost.TRAVEL_LOG_TEST_HOOKS.entries = function () { return entries; };
+    testHost.TRAVEL_LOG_TEST_HOOKS.setEntries = function (next) { entries = next; };
+    testHost.TRAVEL_LOG_TEST_HOOKS.isReady = function () { return storageReady; };
+    testHost.TRAVEL_LOG_TEST_HOOKS.storageWritable = function () { return storageWritable; };
+    testHost.TRAVEL_LOG_TEST_HOOKS.deliverDownload = deliverDownload;
+    testHost.TRAVEL_LOG_TEST_HOOKS.pendingDownloadFilename = function () { return window.pendingDownloadFilename || ""; };
+    testHost.TRAVEL_LOG_TEST_HOOKS.restoreBackupFile = restoreBackupFile;
+    testHost.TRAVEL_LOG_TEST_HOOKS.dismissModal = dismissModal;
+    testHost.TRAVEL_LOG_TEST_HOOKS.setPendingBackupFile = function (file) {
+      window.pendingBackupRestoreFile = file;
+    };
+    testHost.TRAVEL_LOG_TEST_HOOKS.chooseStoredState = chooseStoredState;
   }
 })();
