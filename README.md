@@ -37,7 +37,7 @@ Open `index.html` in a browser.
 - Edit trip names
 - Delete entire trips with typed-name confirmation
 - Local search across trip, date, time, location, description, and notes
-- Event descriptions open the AI search site chosen in Settings in a new tab
+- Event descriptions open the AI search site chosen in Settings in a new tab. The search starts with "My travel itinerary includes:" and adds the trip, date, time, location, description, and notes
 - Event locations link to a local destination dashboard
 - Main-page location and description links are visibly highlighted and underlined
 - Destination dashboards try the optional xAI Grok API proxy first, then Wikipedia, then a Google Search source link if no encyclopedia data is found
@@ -106,7 +106,7 @@ http://your-server/travel-log/
 When changing `travel-log.js`, bump the script version in `index.html`, for example:
 
 ```html
-<script src="./travel-log.js?v=62" defer></script>
+<script src="./travel-log.js?v=63" defer></script>
 ```
 
 This helps browsers load the newest script instead of using a cached copy.

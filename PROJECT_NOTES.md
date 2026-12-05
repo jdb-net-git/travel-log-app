@@ -26,7 +26,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=62" defer></script>
+<script src="./travel-log.js?v=63" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
@@ -83,7 +83,7 @@ This means:
 - Trip rename updates all linked events.
 - Trip delete requires typing the displayed trip name, case-insensitive, before deleting all linked events.
 - Search filters events by trip, date, time, location, description, and notes.
-- Event descriptions open the AI search site chosen in Settings in a new tab.
+- Event descriptions open the AI search site chosen in Settings in a new tab. The query starts with "My travel itinerary includes:" and includes the trip, date, time, location, description, and notes.
 - Event locations link to `place.html` with location and trip query parameters.
 - Main-page location and description links are visibly highlighted and underlined.
 - Location dashboards try an optional xAI Grok API proxy first, then Wikipedia, then a Google Search source link if no encyclopedia data is found.

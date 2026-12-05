@@ -90,6 +90,23 @@ assert(imported[0].trip === "Spain 2027 Trip" && imported[1].trip === "Spain 202
 assert(imported[0].time === "13:50" && imported[0].location === "LAX", "Departure keeps time and location");
 assert(imported[1].time === "22:00" && imported[1].location === "Madrid" && imported[1].notes === "Hotel: Radisson", "Arrival keeps time, location, and notes");
 assert(api.parseFreeformEvents(api.prepareAiItinerary("A relaxed week in Spain sometime")).length === 0, "A description with no dates does not invent events");
+
+var searchText = api.descriptionSearchText({
+  trip: "Spain 2027 Trip",
+  date: "2027-05-04",
+  time: "13:50",
+  location: "Madrid",
+  description: "Arrive Madrid",
+  notes: "Connecting flight to Bilbao at 4:45 PM."
+});
+assert(searchText.indexOf("My travel itinerary includes:") === 0, "Search starts with the itinerary phrase");
+assert(searchText.indexOf("Spain 2027 Trip") !== -1 && searchText.indexOf("May 4, 2027") !== -1, "Search includes the trip and date");
+assert(searchText.indexOf("1:50 PM") !== -1 && searchText.indexOf("Madrid") !== -1 && searchText.indexOf("Arrive Madrid") !== -1, "Search includes the time, location, and description");
+assert(searchText.indexOf("Connecting flight to Bilbao") !== -1, "Search includes the notes");
+assert(api.descriptionSearchText({ trip: "Alaska Trip", date: "2027-04-08", time: "", location: "Seattle", description: "Fly to Seattle", notes: "" }) === "My travel itinerary includes: Alaska Trip, Thu, Apr 8, 2027, Seattle, Fly to Seattle", "A search without a time or notes leaves those out");
+["grok", "claude", "chatgpt", "gemini", "google"].forEach(function (method) {
+  assert(api.aiSearchUrl(method, searchText).indexOf(encodeURIComponent("My travel itinerary includes:")) !== -1, method + " receives the full itinerary query");
+});
 assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3 to May 11, 2027")).length === 0, "A date range by itself does not invent events");
 
 var pretty = [

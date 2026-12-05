@@ -161,7 +161,7 @@
       html += '<section class="trip"><div class="trip-heading"><div><h2>' + esc(trip) + "</h2><span>" + tripEntries.length + (tripEntries.length === 1 ? " event" : " events") + '</span></div><button class="edit-button" type="button" data-action="edit-trip" data-trip="' + esc(trip) + '">Edit</button></div>' + renderTripResources(trip) + '<div class="events">';
       tripEntries.forEach(function (entry) {
         var clock = formatTime(entry.time);
-        html += '<article class="event' + (hasNotBooked(entry) ? " event-alert" : "") + '">' + (hasNotBooked(entry) ? '<span class="alert-badge" aria-label="Attention">!</span>' : "") + '<div class="event-main"><div><div class="meta">' + (hasResources(entry) ? '<span class="attachment-marker" title="Has attachment or link">A</span>' : "") + '<span>' + esc(formatDate(entry.date)) + "</span>" + (clock ? "<span>" + esc(clock) + "</span>" : "") + '<strong><a class="location-link" href="' + locationPageUrl(entry) + '">' + highlightNotBooked(entry.location) + '</a></strong></div><p class="description"><a href="' + descriptionSearchUrl(entry.description) + '" target="_blank" rel="noopener noreferrer">' + highlightNotBooked(entry.description) + "</a></p>" + (entry.notes ? '<p class="notes">' + highlightNotBooked(entry.notes) + "</p>" : "") + renderEntryResources(entry) + '</div><button class="edit-button" type="button" data-action="edit-entry" data-id="' + esc(entry.id) + '">Edit</button></div></article>';
+        html += '<article class="event' + (hasNotBooked(entry) ? " event-alert" : "") + '">' + (hasNotBooked(entry) ? '<span class="alert-badge" aria-label="Attention">!</span>' : "") + '<div class="event-main"><div><div class="meta">' + (hasResources(entry) ? '<span class="attachment-marker" title="Has attachment or link">A</span>' : "") + '<span>' + esc(formatDate(entry.date)) + "</span>" + (clock ? "<span>" + esc(clock) + "</span>" : "") + '<strong><a class="location-link" href="' + locationPageUrl(entry) + '">' + highlightNotBooked(entry.location) + '</a></strong></div><p class="description"><a href="' + descriptionSearchUrl(entry) + '" target="_blank" rel="noopener noreferrer">' + highlightNotBooked(entry.description) + "</a></p>" + (entry.notes ? '<p class="notes">' + highlightNotBooked(entry.notes) + "</p>" : "") + renderEntryResources(entry) + '</div><button class="edit-button" type="button" data-action="edit-entry" data-id="' + esc(entry.id) + '">Edit</button></div></article>';
       });
       html += "</div></section>";
     });
@@ -1666,7 +1666,7 @@
       "- Edit trip names",
       "- Delete entire trips with typed-name confirmation",
       "- Local search across trip, date, time, location, description, and notes",
-      "- Event descriptions open the AI search site chosen in Settings in a new tab",
+      "- Event descriptions open the AI search site chosen in Settings in a new tab. The search starts with \"My travel itinerary includes:\" and adds the trip, date, time, location, description, and notes",
       "- Event locations link to a local destination dashboard",
       "- Main-page location and description links are visibly highlighted and underlined",
       "- Destination dashboards try the optional xAI Grok API proxy first, then Wikipedia, then a Google Search source link if no encyclopedia data is found",
@@ -1735,7 +1735,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=62\" defer></script>",
+      "<script src=\"./travel-log.js?v=63\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -2182,8 +2182,30 @@
     return esc(value).replace(/not booked/gi, '<strong class="not-booked">$&</strong>');
   }
 
-  function descriptionSearchUrl(description) {
-    return aiSearchUrl(normalizeSettings(appSettings).descriptionSearchMethod, description);
+  function descriptionSearchText(entry) {
+    var record = entry || {};
+    var details = [];
+    var trip = String(record.trip || "").trim();
+    var date = formatDate(record.date);
+    var clock = record.time ? formatTime(record.time) : "";
+    var location = String(record.location || "").trim();
+    var description = String(record.description || "").trim();
+    var notes = String(record.notes || "").replace(/\s+/g, " ").trim();
+    if (trip) details.push(trip);
+    if (date && date !== "Invalid date") details.push(date);
+    else if (record.date) details.push(String(record.date).trim());
+    if (clock) details.push(clock);
+    else if (String(record.time || "").trim()) details.push(String(record.time).trim());
+    if (location) details.push(location);
+    if (description) details.push(description);
+    var text = details.join(", ");
+    if (notes) text += (text ? ". " : "") + notes;
+    return "My travel itinerary includes: " + text;
+  }
+
+  function descriptionSearchUrl(entry) {
+    var text = entry && typeof entry === "object" ? descriptionSearchText(entry) : descriptionSearchText({ description: entry });
+    return aiSearchUrl(normalizeSettings(appSettings).descriptionSearchMethod, text);
   }
 
   function aiSearchUrl(method, text) {
@@ -2534,6 +2556,7 @@
     testHost.TRAVEL_LOG_TEST_HOOKS.normalizeImportLine = normalizeImportLine;
     testHost.TRAVEL_LOG_TEST_HOOKS.importEntriesFromText = importEntriesFromText;
     testHost.TRAVEL_LOG_TEST_HOOKS.aiSearchUrl = aiSearchUrl;
+    testHost.TRAVEL_LOG_TEST_HOOKS.descriptionSearchText = descriptionSearchText;
     testHost.TRAVEL_LOG_TEST_HOOKS.tripPrompt = tripPrompt;
     testHost.TRAVEL_LOG_TEST_HOOKS.prepareAiItinerary = prepareAiItinerary;
     testHost.TRAVEL_LOG_TEST_HOOKS.normalizeSettings = normalizeSettings;
