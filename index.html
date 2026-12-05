@@ -83,7 +83,10 @@
         display: inline-block;
         width: 18px;
         height: 18px;
+        min-height: 0;
         margin: 0 1px;
+        padding: 0;
+        border: 0;
         border-radius: 999px;
         background: #13c6c7;
         color: #071520;
@@ -93,6 +96,7 @@
         text-align: center;
         vertical-align: -3px;
         box-shadow: 0 4px 10px rgba(0, 0, 0, 0.32);
+        cursor: pointer;
       }
       .modal .ai-tip { margin: 8px 0 0; }
       input, select {
@@ -632,6 +636,6 @@
       <button class="fab settings-fab" type="button" data-action="settings" aria-label="Settings" title="Settings">&#9881;</button>
       <button class="fab" type="button" data-action="add-trip">Add Trip</button>
     </div>
-    <script src="./travel-log.js?v=66" defer></script>
+    <script src="./travel-log.js?v=67" defer></script>
   </body>
 </html>

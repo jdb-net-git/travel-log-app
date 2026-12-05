@@ -348,7 +348,7 @@
   }
 
   function tipGearHtml() {
-    return '<span class="tip-gear">\u2699</span>';
+    return '<button class="tip-gear" type="button" data-action="settings" aria-label="Settings" title="Settings">\u2699</button>';
   }
 
   function tipCloserHtml(where, google) {
@@ -362,7 +362,7 @@
       descriptionSearchMethod: method || normalizeSettings(appSettings).descriptionSearchMethod
     }).descriptionSearchMethod;
     var name = searchMethodLabel(chosen);
-    if (chosen === "google") return "Event links open a Google search. " + tipCloserHtml(where, true);
+    if (chosen === "google") return "<strong>Tip:</strong> Event links open a Google search. " + tipCloserHtml(where, true);
     if (chosen === "gemini") {
       return "<strong>Tip:</strong> Gemini can't receive questions from a link, so we copy your question for you. When Gemini opens, click its message box and paste (Ctrl+V, Cmd+V on a Mac, or press and hold on a phone). " + tipCloserHtml(where);
     }
@@ -1821,7 +1821,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=66\" defer></script>",
+      "<script src=\"./travel-log.js?v=67\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
