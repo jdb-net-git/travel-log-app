@@ -26,10 +26,10 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=57" defer></script>
+<script src="./travel-log.js?v=58" defer></script>
 ```
 
-When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script.
+When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
 
 ## Data Storage
 
@@ -51,6 +51,8 @@ This means:
 - A trip that still has links or attachments stays on the itinerary after its last event is deleted.
 - A backup file that finishes after the tap has expired stays on screen until Save Backup is tapped. The download anchor and blob URL stay available for 60 seconds.
 - The destination page uses the newer of IndexedDB and localStorage, including an empty IndexedDB snapshot when its timestamp is newer.
+- A new event uses the local calendar date, so an evening on Pacific time stays on that day.
+- Editing keeps a stored date that is not a real calendar day, and keeps a stored time that is not a zero-padded 24-hour clock. A recognizable time such as `1:50 PM` is stored as `13:50` the next time the itinerary is saved. A time that is not a real clock stays as entered, and the trip list still renders.
 - Data is per browser/device.
 - Nginx only serves static files; it does not store centralized trip data.
 - Clearing browser site data will reset the app to seeded sample data.

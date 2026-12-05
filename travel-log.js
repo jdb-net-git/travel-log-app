@@ -155,7 +155,8 @@
       var tripEntries = sortByDate(group[1]);
       html += '<section class="trip"><div class="trip-heading"><div><h2>' + esc(trip) + "</h2><span>" + tripEntries.length + (tripEntries.length === 1 ? " event" : " events") + '</span></div><button class="edit-button" type="button" data-action="edit-trip" data-trip="' + esc(trip) + '">Edit</button></div>' + renderTripResources(trip) + '<div class="events">';
       tripEntries.forEach(function (entry) {
-        html += '<article class="event' + (hasNotBooked(entry) ? " event-alert" : "") + '">' + (hasNotBooked(entry) ? '<span class="alert-badge" aria-label="Attention">!</span>' : "") + '<div class="event-main"><div><div class="meta">' + (hasResources(entry) ? '<span class="attachment-marker" title="Has attachment or link">A</span>' : "") + '<span>' + formatDate(entry.date) + "</span>" + (entry.time ? "<span>" + formatTime(entry.time) + "</span>" : "") + '<strong><a class="location-link" href="' + locationPageUrl(entry) + '">' + highlightNotBooked(entry.location) + '</a></strong></div><p class="description"><a href="' + descriptionSearchUrl(entry.description) + '" target="_blank" rel="noopener noreferrer">' + highlightNotBooked(entry.description) + "</a></p>" + (entry.notes ? '<p class="notes">' + highlightNotBooked(entry.notes) + "</p>" : "") + renderEntryResources(entry) + '</div><button class="edit-button" type="button" data-action="edit-entry" data-id="' + esc(entry.id) + '">Edit</button></div></article>';
+        var clock = formatTime(entry.time);
+        html += '<article class="event' + (hasNotBooked(entry) ? " event-alert" : "") + '">' + (hasNotBooked(entry) ? '<span class="alert-badge" aria-label="Attention">!</span>' : "") + '<div class="event-main"><div><div class="meta">' + (hasResources(entry) ? '<span class="attachment-marker" title="Has attachment or link">A</span>' : "") + '<span>' + esc(formatDate(entry.date)) + "</span>" + (clock ? "<span>" + esc(clock) + "</span>" : "") + '<strong><a class="location-link" href="' + locationPageUrl(entry) + '">' + highlightNotBooked(entry.location) + '</a></strong></div><p class="description"><a href="' + descriptionSearchUrl(entry.description) + '" target="_blank" rel="noopener noreferrer">' + highlightNotBooked(entry.description) + "</a></p>" + (entry.notes ? '<p class="notes">' + highlightNotBooked(entry.notes) + "</p>" : "") + renderEntryResources(entry) + '</div><button class="edit-button" type="button" data-action="edit-entry" data-id="' + esc(entry.id) + '">Edit</button></div></article>';
       });
       html += "</div></section>";
     });
@@ -165,6 +166,9 @@
   function showForm(id) {
     var editing = findEntry(id);
     var formId = "entry-form-" + createId();
+    // Date and time inputs clear values they do not consider valid, and Save would then store today or a blank time.
+    var dateField = dateFieldFor(editing && editing.date);
+    var timeField = timeFieldFor(editing && editing.time);
     showModal(
       '<section class="modal entry-modal"><h2>' +
         (editing ? "Edit Entry" : "Add Entry") +
@@ -174,10 +178,12 @@
         esc(editing ? editing.trip : "Spain 2027 Trip") +
         '"></div>' + renderTripPicker(formId, editing ? editing.trip : "Spain 2027 Trip") + '</div><div class="field"><label for="' + formId + '-location">Location</label><input id="' + formId + '-location" name="location" placeholder="Madrid" value="' +
         esc(editing ? editing.location : "") +
-        '"></div><div class="compact-grid"><div class="field"><label for="' + formId + '-date">Date</label><input id="' + formId + '-date" name="date" type="date" value="' +
-        esc(editing ? editing.date : today()) +
-        '"></div><div class="field"><label for="' + formId + '-time">Time</label><input id="' + formId + '-time" name="time" type="time" value="' +
-        esc(editing ? editing.time : "") +
+        '"></div><div class="compact-grid"><div class="field"><label for="' + formId + '-date">Date</label><input id="' + formId + '-date" name="date" type="' +
+        dateField.type + '" value="' +
+        esc(dateField.value) +
+        '"></div><div class="field"><label for="' + formId + '-time">Time</label><input id="' + formId + '-time" name="time" type="' +
+        timeField.type + '" value="' +
+        esc(timeField.value) +
         '"></div></div><div class="field"><label for="' + formId + '-description">Description</label><textarea id="' + formId + '-description" name="description" rows="1" placeholder="What happened?" autocomplete="off" spellcheck="true">' +
         esc(editing ? editing.description : "") +
         '</textarea></div><div class="field"><label for="' + formId + '-notes">Notes</label><textarea id="' + formId + '-notes" name="notes" rows="1" autocomplete="off" spellcheck="true">' +
@@ -288,7 +294,7 @@
 
     results.hidden = false;
     results.innerHTML = candidates.map(function (entry, index) {
-      return '<label class="approval-item"><input type="checkbox" data-import-index="' + index + '" checked><span><strong>' + esc(entry.trip) + '</strong><br>' + formatDate(entry.date) + (entry.time ? " " + formatTime(entry.time) : "") + " | " + esc(entry.location) + '<br>' + esc(entry.description) + '</span></label>';
+      return '<label class="approval-item"><input type="checkbox" data-import-index="' + index + '" checked><span><strong>' + esc(entry.trip) + '</strong><br>' + esc(formatDate(entry.date)) + (formatTime(entry.time) ? " " + esc(formatTime(entry.time)) : "") + " | " + esc(entry.location) + '<br>' + esc(entry.description) + '</span></label>';
     }).join("");
     window.pendingImportEntries = candidates;
   }
@@ -349,11 +355,11 @@
     var id = modal.querySelector('[name="entryId"]').value;
     var trip = modal.querySelector('[name="trip"]').value.trim() || "Untitled Trip";
     var location = modal.querySelector('[name="location"]').value.trim() || "Unspecified";
-    var date = modal.querySelector('[name="date"]').value || today();
-    var time = modal.querySelector('[name="time"]').value;
+    var editing = findEntry(id);
+    var date = dateForStorage(modal.querySelector('[name="date"]').value, editing && editing.date);
+    var time = timeForStorage(modal.querySelector('[name="time"]').value);
     var description = modal.querySelector('[name="description"]').value.trim() || "New travel event";
     var notes = modal.querySelector('[name="notes"]').value.trim();
-    var editing = findEntry(id);
     var keptAttachments = existingAttachmentsFromModal(modal, editing);
     var keptLinks = existingLinksFromModal(modal, editing);
     var newLink = linkFromModal(modal);
@@ -917,7 +923,7 @@
     return item(
       trip,
       match[1] + "-" + match[2] + "-" + match[3],
-      fields.Time || "",
+      timeForStorage(fields.Time),
       fields.Location || "Unspecified",
       fields.Description || "Imported event",
       fields.Notes || ""
@@ -960,14 +966,9 @@
   }
 
   function importTime(text) {
-    var match = text.match(/(?:@|\s)(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
+    var match = String(text || "").match(/(?:@|\s)(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
     if (!match) return "";
-    var hour = Number(match[1]);
-    var minute = match[2] || "00";
-    var meridiem = match[3].toUpperCase();
-    if (meridiem === "PM" && hour !== 12) hour += 12;
-    if (meridiem === "AM" && hour === 12) hour = 0;
-    return pad(hour) + ":" + minute;
+    return canonicalTime(match[1] + ":" + (match[2] || "00") + " " + match[3]);
   }
 
   function renderAttachmentLinks(entry) {
@@ -1203,7 +1204,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=57\" defer></script>",
+      "<script src=\"./travel-log.js?v=58\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -1702,22 +1703,47 @@
   }
 
   function stamp(entry) {
-    return new Date(entry.date + "T" + (entry.time || "00:00")).getTime();
+    var date = calendarDateOrEmpty(entry && entry.date);
+    if (!date) return 0;
+    var time = canonicalTime(entry && entry.time) || "00:00";
+    var parts = date.split("-");
+    var clock = time.split(":");
+    var parsed = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), Number(clock[0]), Number(clock[1]), Number(clock[2] || 0));
+    var ms = parsed.getTime();
+    return isNaN(ms) ? 0 : ms;
   }
 
   function formatDate(value) {
-    var parsed = new Date(String(value || "") + "T12:00:00");
+    var iso = calendarDateOrEmpty(value);
+    if (!iso) return "Invalid date";
+    var parsed = new Date(iso + "T12:00:00");
     if (isNaN(parsed.getTime())) return "Invalid date";
-    return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(parsed);
+    try {
+      return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(parsed);
+    } catch (error) {
+      return "Invalid date";
+    }
   }
 
   function formatTime(value) {
-    var parts = String(value || "").split(":");
-    var hours = Number(parts[0]);
-    var minutes = Number(parts[1]);
-    var parsed = new Date(2026, 0, 1, hours, minutes);
-    if (!isFinite(hours) || !isFinite(minutes) || isNaN(parsed.getTime())) return "";
-    return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(parsed);
+    var text = String(value || "").trim();
+    if (!text) return "";
+    var canonical = canonicalTime(text);
+    if (canonical) {
+      var clock = canonical.split(":");
+      var hours = Number(clock[0]);
+      var minutes = Number(clock[1]);
+      var parsed = new Date(2026, 0, 1, hours, minutes);
+      if (parsed.getHours() === hours && parsed.getMinutes() === minutes) {
+        try {
+          return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(parsed);
+        } catch (error) {
+          return text;
+        }
+      }
+    }
+    if (/^\d{1,2}:\d{1,2}/.test(text)) return text;
+    return "";
   }
 
   function formatPrintedAt(value) {
@@ -1732,7 +1758,7 @@
       return item(
         entry.trip || "Untitled Trip",
         entry.date || today(),
-        entry.time || "",
+        timeForStorage(entry.time),
         entry.location || "Unspecified",
         entry.description || "Travel event",
         entry.notes || "",
@@ -1832,8 +1858,69 @@
     }, 60000);
   }
 
+  function localDateText(date) {
+    return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
+  }
+
   function today() {
-    return new Date().toISOString().slice(0, 10);
+    return localDateText(new Date());
+  }
+
+  function calendarDateOrEmpty(value) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").trim());
+    if (!match) return "";
+    var year = Number(match[1]);
+    var month = Number(match[2]);
+    var day = Number(match[3]);
+    var parsed = new Date(year, month - 1, day);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return "";
+    return match[0];
+  }
+
+  function validHtmlTime(value) {
+    return /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(String(value || ""));
+  }
+
+  function canonicalTime(value) {
+    var text = String(value || "").trim();
+    var match = text.match(/^(\d{1,2})(?::(\d{1,2}))?(?::(\d{1,2}))?\s*(AM|PM)?$/i);
+    if (!match) return "";
+    var hour = Number(match[1]);
+    var minute = Number(match[2] || "0");
+    var second = Number(match[3] || "0");
+    var meridiem = match[4] ? match[4].toUpperCase() : "";
+    if (minute > 59 || second > 59 || hour > (meridiem ? 12 : 23) || (meridiem && hour < 1)) return "";
+    if (meridiem === "PM" && hour !== 12) hour += 12;
+    if (meridiem === "AM" && hour === 12) hour = 0;
+    if (hour > 23) return "";
+    var clock = pad(hour) + ":" + pad(minute);
+    return second ? clock + ":" + pad(second) : clock;
+  }
+
+  function timeForStorage(value) {
+    var text = String(value || "").trim();
+    if (!text) return "";
+    if (validHtmlTime(text)) return text;
+    return canonicalTime(text) || text;
+  }
+
+  function timeFieldFor(value) {
+    var stored = timeForStorage(value);
+    if (!stored || validHtmlTime(stored)) return { type: "time", value: stored };
+    return { type: "text", value: stored };
+  }
+
+  function dateFieldFor(value) {
+    var stored = String(value || "");
+    if (!stored || calendarDateOrEmpty(stored)) return { type: "date", value: stored || today() };
+    return { type: "text", value: stored };
+  }
+
+  function dateForStorage(value, previous) {
+    var text = String(value || "").trim();
+    if (text) return text;
+    if (previous && !calendarDateOrEmpty(previous)) return String(previous);
+    return today();
   }
 
   function pad(value) {
@@ -1882,6 +1969,18 @@
     testHost.TRAVEL_LOG_TEST_HOOKS.scopeDataForTrip = scopeDataForTrip;
     testHost.TRAVEL_LOG_TEST_HOOKS.formatDate = formatDate;
     testHost.TRAVEL_LOG_TEST_HOOKS.formatTime = formatTime;
+    testHost.TRAVEL_LOG_TEST_HOOKS.localDateText = localDateText;
+    testHost.TRAVEL_LOG_TEST_HOOKS.today = today;
+    testHost.TRAVEL_LOG_TEST_HOOKS.calendarDateOrEmpty = calendarDateOrEmpty;
+    testHost.TRAVEL_LOG_TEST_HOOKS.canonicalTime = canonicalTime;
+    testHost.TRAVEL_LOG_TEST_HOOKS.timeForStorage = timeForStorage;
+    testHost.TRAVEL_LOG_TEST_HOOKS.timeFieldFor = timeFieldFor;
+    testHost.TRAVEL_LOG_TEST_HOOKS.dateFieldFor = dateFieldFor;
+    testHost.TRAVEL_LOG_TEST_HOOKS.dateForStorage = dateForStorage;
+    testHost.TRAVEL_LOG_TEST_HOOKS.stamp = stamp;
+    testHost.TRAVEL_LOG_TEST_HOOKS.normalizeEntries = normalizeEntries;
+    testHost.TRAVEL_LOG_TEST_HOOKS.parseExportLine = parseExportLine;
+    testHost.TRAVEL_LOG_TEST_HOOKS.importTime = importTime;
     testHost.TRAVEL_LOG_TEST_HOOKS.groupByTrip = groupByTrip;
     testHost.TRAVEL_LOG_TEST_HOOKS.applyRenamedTripResources = applyRenamedTripResources;
     testHost.TRAVEL_LOG_TEST_HOOKS.tripResources = function () {

@@ -296,9 +296,10 @@
     var cards = document.getElementById("cards");
     if (!cards) return;
     var items = entries.slice(0, 4).map(function (entry) {
+      var clock = formatTime(entry.time);
       return {
         title: entry.description || entry.location,
-        label: formatDate(entry.date) + (entry.time ? " at " + formatTime(entry.time) : ""),
+        label: formatDate(entry.date) + (clock ? " at " + clock : ""),
         body: entry.notes || entry.trip || "Travel Log"
       };
     });
@@ -323,26 +324,39 @@
   function renderCalendar(entries) {
     var grid = document.getElementById("calendar-grid");
     if (!grid) return;
-    var parsed = entries.length ? new Date(String(entries[0].date || "") + "T12:00:00") : new Date();
-    var base = isNaN(parsed.getTime()) ? new Date() : parsed;
-    var activeDays = {};
-    entries.forEach(function (entry) {
-      var day = Number(String(entry.date || "").slice(8, 10));
-      if (day >= 1 && day <= 31) activeDays[day] = true;
-    });
-    var month = base.getMonth();
-    var year = base.getFullYear();
-    var first = new Date(year, month, 1);
-    var last = new Date(year, month + 1, 0);
+    var marks = calendarMarks(entries);
+    var base = new Date(marks.year, marks.month, 1);
+    var first = new Date(marks.year, marks.month, 1);
+    var last = new Date(marks.year, marks.month + 1, 0);
     var names = ["S", "M", "T", "W", "T", "F", "S"];
     var html = names.map(function (name) { return "<strong>" + name + "</strong>"; }).join("");
     for (var i = 0; i < first.getDay(); i += 1) html += "<span></span>";
     for (var day = 1; day <= last.getDate(); day += 1) {
-      html += '<span class="day' + (activeDays[day] ? " active" : "") + '">' + day + "</span>";
+      html += '<span class="day' + (marks.days.indexOf(day) !== -1 ? " active" : "") + '">' + day + "</span>";
     }
     grid.innerHTML = html;
     setText("calendar-title", new Intl.DateTimeFormat("en-US", { month: "long" }).format(base));
-    setText("calendar-year", String(year));
+    setText("calendar-year", String(marks.year));
+  }
+
+  function calendarMarks(entries) {
+    var list = entries || [];
+    var base = null;
+    var index;
+    for (index = 0; index < list.length; index += 1) {
+      base = entryDateOrNull(list[index].date);
+      if (base) break;
+    }
+    if (!base) base = new Date();
+    var month = base.getMonth();
+    var year = base.getFullYear();
+    var days = [];
+    list.forEach(function (entry) {
+      var date = entryDateOrNull(entry.date);
+      if (!date || date.getMonth() !== month || date.getFullYear() !== year) return;
+      if (days.indexOf(date.getDate()) === -1) days.push(date.getDate());
+    });
+    return { year: year, month: month, days: days };
   }
 
   function matchingEntries() {
@@ -351,8 +365,18 @@
       var sameTrip = !trip || String(entry.trip || "").toLowerCase() === trip.toLowerCase();
       return samePlace && sameTrip;
     }).sort(function (a, b) {
-      return new Date(a.date + "T" + (a.time || "00:00")).getTime() - new Date(b.date + "T" + (b.time || "00:00")).getTime();
+      return eventStamp(a) - eventStamp(b);
     });
+  }
+
+  function eventStamp(entry) {
+    var date = entryDateOrNull(entry && entry.date);
+    if (!date) return 0;
+    var time = canonicalTime(entry && entry.time) || "00:00";
+    var clock = time.split(":");
+    var parsed = new Date(date.getFullYear(), date.getMonth(), date.getDate(), Number(clock[0]), Number(clock[1]), Number(clock[2] || 0));
+    var ms = parsed.getTime();
+    return isNaN(ms) ? 0 : ms;
   }
 
   function loadEntries() {
@@ -449,19 +473,69 @@
     if (element) element.textContent = value;
   }
 
+  function entryDateOrNull(value) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || "").trim());
+    if (!match) return null;
+    var year = Number(match[1]);
+    var month = Number(match[2]);
+    var day = Number(match[3]);
+    var parsed = new Date(year, month - 1, day);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
+    return parsed;
+  }
+
   function formatDate(value) {
-    var parsed = new Date(String(value || "") + "T12:00:00");
-    if (isNaN(parsed.getTime())) return "Invalid date";
-    return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(parsed);
+    var parsed = entryDateOrNull(value);
+    if (!parsed) return "Invalid date";
+    var iso = String(value || "").trim();
+    var noon = new Date(iso + "T12:00:00");
+    if (isNaN(noon.getTime())) return "Invalid date";
+    try {
+      return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(noon);
+    } catch (error) {
+      return "Invalid date";
+    }
+  }
+
+  function pad(value) {
+    return String(value).length === 1 ? "0" + value : String(value);
+  }
+
+  function canonicalTime(value) {
+    var text = String(value || "").trim();
+    var match = text.match(/^(\d{1,2})(?::(\d{1,2}))?(?::(\d{1,2}))?\s*(AM|PM)?$/i);
+    if (!match) return "";
+    var hour = Number(match[1]);
+    var minute = Number(match[2] || "0");
+    var second = Number(match[3] || "0");
+    var meridiem = match[4] ? match[4].toUpperCase() : "";
+    if (minute > 59 || second > 59 || hour > (meridiem ? 12 : 23) || (meridiem && hour < 1)) return "";
+    if (meridiem === "PM" && hour !== 12) hour += 12;
+    if (meridiem === "AM" && hour === 12) hour = 0;
+    if (hour > 23) return "";
+    var clock = pad(hour) + ":" + pad(minute);
+    return second ? clock + ":" + pad(second) : clock;
   }
 
   function formatTime(value) {
-    var parts = String(value || "").split(":");
-    var hours = Number(parts[0]);
-    var minutes = Number(parts[1]);
-    var parsed = new Date(2026, 0, 1, hours, minutes);
-    if (!isFinite(hours) || !isFinite(minutes) || isNaN(parsed.getTime())) return "";
-    return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(parsed);
+    var text = String(value || "").trim();
+    if (!text) return "";
+    var canonical = canonicalTime(text);
+    if (canonical) {
+      var clock = canonical.split(":");
+      var hours = Number(clock[0]);
+      var minutes = Number(clock[1]);
+      var parsed = new Date(2026, 0, 1, hours, minutes);
+      if (parsed.getHours() === hours && parsed.getMinutes() === minutes) {
+        try {
+          return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(parsed);
+        } catch (error) {
+          return text;
+        }
+      }
+    }
+    if (/^\d{1,2}:\d{1,2}/.test(text)) return text;
+    return "";
   }
 
   function esc(value) {
@@ -473,5 +547,8 @@
     testHost.__TRAVEL_LOG_PLACE_TEST__.chooseDashboardEntries = chooseDashboardEntries;
     testHost.__TRAVEL_LOG_PLACE_TEST__.formatDate = formatDate;
     testHost.__TRAVEL_LOG_PLACE_TEST__.formatTime = formatTime;
+    testHost.__TRAVEL_LOG_PLACE_TEST__.entryDateOrNull = entryDateOrNull;
+    testHost.__TRAVEL_LOG_PLACE_TEST__.calendarMarks = calendarMarks;
+    testHost.__TRAVEL_LOG_PLACE_TEST__.eventStamp = eventStamp;
   }
 })();
