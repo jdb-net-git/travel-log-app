@@ -65,6 +65,20 @@
         background: #13c6c7;
       }
       .search { margin: 18px 0 22px; }
+      .ai-tip {
+        margin: -8px 0 16px;
+        color: #9fb0c5;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .ai-tip:empty { display: none; }
+      .ai-tip a {
+        color: #13c6c7;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .modal .ai-tip { margin: 8px 0 0; }
       input, select {
         width: 100%;
         min-height: 46px;
@@ -486,7 +500,7 @@
         margin-top: 3px;
       }
       @media print {
-        .search, .fab, button { display: none; }
+        .search, .fab, button, .ai-tip { display: none; }
         body { background: #fff; }
         .trip {
           break-after: page;
@@ -549,6 +563,8 @@
         <button type="button" data-action="import">Import</button>
       </section>
 
+      <p class="ai-tip" id="ai-tip"></p>
+
       <section class="trips">
         <section class="trip">
           <div class="trip-heading">
@@ -600,6 +616,6 @@
       <button class="fab" type="button" data-action="add-trip">Add Trip</button>
       <button class="fab settings-fab" type="button" data-action="settings" aria-label="Settings" title="Settings">&#9881;</button>
     </div>
-    <script src="./travel-log.js?v=63" defer></script>
+    <script src="./travel-log.js?v=64" defer></script>
   </body>
 </html>

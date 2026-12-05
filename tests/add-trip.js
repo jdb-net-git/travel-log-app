@@ -155,6 +155,50 @@ var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. 
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
+var tipAt = page.indexOf('id="ai-tip"');
+var tripsAt = page.indexOf('class="trips"');
+var searchAt = page.indexOf('class="search"');
+assert(searchAt !== -1 && tipAt > searchAt && tipAt < tripsAt, "The AI tip sits above the trip list");
+assert(source.indexOf("ai-tip-settings") !== -1, "Settings shows the same AI tip");
+assert(source.indexOf("copyForAi(descriptionSearchText") !== -1, "A Gemini description link copies the search text");
+assert(source.indexOf('if (method === "gemini") copyForAi(prompt);') !== -1, "Gemini Add Trip copies the prompt");
+
+function plainTip(html) {
+  return String(html || "").replace(/<[^>]+>/g, "");
+}
+function hrefCount(html, href) {
+  var needle = 'href="' + href + '"';
+  var count = 0;
+  var from = 0;
+  while (html.indexOf(needle, from) !== -1) {
+    count += 1;
+    from = html.indexOf(needle, from) + needle.length;
+  }
+  return count;
+}
+
+var claudeTip = api.aiTipHtml("claude");
+assert(plainTip(claudeTip) === "Tip: Event links open in Claude. For the best answers, sign in to Claude first. It opens in a new tab, and you only need to do it once.", "Claude tip names Claude in both places");
+assert(hrefCount(claudeTip, "https://claude.ai/login") === 2, "Both Claude mentions link to the sign-in page");
+assert(api.aiSignInUrl("claude") === "https://claude.ai/login", "Claude sign-in URL");
+
+var chatgptTip = api.aiTipHtml("chatgpt");
+assert(plainTip(chatgptTip).indexOf("Event links open in ChatGPT") !== -1 && plainTip(chatgptTip).indexOf("sign in to ChatGPT first") !== -1, "ChatGPT tip names ChatGPT");
+assert(hrefCount(chatgptTip, "https://chatgpt.com/auth/login") === 2, "Both ChatGPT mentions link to the login page");
+
+var grokTip = api.aiTipHtml("grok");
+assert(plainTip(grokTip).indexOf("sign in to Grok first") !== -1, "Grok tip asks for a sign-in");
+assert(hrefCount(grokTip, "https://grok.com/") === 2, "Both Grok mentions link to grok.com");
+
+var geminiTip = api.aiTipHtml("gemini");
+assert(plainTip(geminiTip) === "Tip: Gemini opens empty; paste with Ctrl+V.", "Gemini tip says to paste");
+assert(hrefCount(geminiTip, "https://gemini.google.com/") === 1, "Gemini tip links to gemini.google.com");
+
+assert(api.aiTipHtml("google") === "", "Google Search hides the tip");
+assert(api.aiSignInUrl("google") === "", "Google Search has no sign-in link");
+assert(plainTip(api.aiTipHtml()) === plainTip(chatgptTip), "The saved default tip is ChatGPT");
+assert(api.aiTipHtml("nope") === chatgptTip, "An unknown method uses the ChatGPT tip");
+
 if (failures) {
   console.error(failures + " failed");
   process.exit(1);

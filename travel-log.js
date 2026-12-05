@@ -81,6 +81,15 @@
       return;
     }
 
+    var descriptionLink = event.target.closest ? event.target.closest("a.description-search") : null;
+    if (descriptionLink && descriptionLink.href && normalizeSettings(appSettings).descriptionSearchMethod === "gemini" && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      var linkedEntry = findEntry(descriptionLink.getAttribute("data-id"));
+      copyForAi(descriptionSearchText(linkedEntry || { description: descriptionLink.textContent }));
+      window.open(descriptionLink.href, "_blank", "noopener,noreferrer");
+      return;
+    }
+
     var control = event.target.closest("[data-action]");
     var action = control ? control.getAttribute("data-action") : "";
     if (action === "close-modal" || event.target.className === "modal-backdrop") {
@@ -140,6 +149,12 @@
   }
 
   function onChange(event) {
+    if (event.target && event.target.name === "descriptionSearchMethod") {
+      var settingsModal = event.target.closest(".modal");
+      var settingsTip = settingsModal ? settingsModal.querySelector(".ai-tip-settings") : null;
+      if (settingsTip) settingsTip.innerHTML = aiTipHtml(event.target.value);
+      return;
+    }
     if (!event.target || event.target.name !== "tripPicker") return;
     var modal = event.target.closest(".modal");
     var tripInput = modal ? modal.querySelector('[name="trip"]') : null;
@@ -161,11 +176,18 @@
       html += '<section class="trip"><div class="trip-heading"><div><h2>' + esc(trip) + "</h2><span>" + tripEntries.length + (tripEntries.length === 1 ? " event" : " events") + '</span></div><button class="edit-button" type="button" data-action="edit-trip" data-trip="' + esc(trip) + '">Edit</button></div>' + renderTripResources(trip) + '<div class="events">';
       tripEntries.forEach(function (entry) {
         var clock = formatTime(entry.time);
-        html += '<article class="event' + (hasNotBooked(entry) ? " event-alert" : "") + '">' + (hasNotBooked(entry) ? '<span class="alert-badge" aria-label="Attention">!</span>' : "") + '<div class="event-main"><div><div class="meta">' + (hasResources(entry) ? '<span class="attachment-marker" title="Has attachment or link">A</span>' : "") + '<span>' + esc(formatDate(entry.date)) + "</span>" + (clock ? "<span>" + esc(clock) + "</span>" : "") + '<strong><a class="location-link" href="' + locationPageUrl(entry) + '">' + highlightNotBooked(entry.location) + '</a></strong></div><p class="description"><a href="' + descriptionSearchUrl(entry) + '" target="_blank" rel="noopener noreferrer">' + highlightNotBooked(entry.description) + "</a></p>" + (entry.notes ? '<p class="notes">' + highlightNotBooked(entry.notes) + "</p>" : "") + renderEntryResources(entry) + '</div><button class="edit-button" type="button" data-action="edit-entry" data-id="' + esc(entry.id) + '">Edit</button></div></article>';
+        html += '<article class="event' + (hasNotBooked(entry) ? " event-alert" : "") + '">' + (hasNotBooked(entry) ? '<span class="alert-badge" aria-label="Attention">!</span>' : "") + '<div class="event-main"><div><div class="meta">' + (hasResources(entry) ? '<span class="attachment-marker" title="Has attachment or link">A</span>' : "") + '<span>' + esc(formatDate(entry.date)) + "</span>" + (clock ? "<span>" + esc(clock) + "</span>" : "") + '<strong><a class="location-link" href="' + locationPageUrl(entry) + '">' + highlightNotBooked(entry.location) + '</a></strong></div><p class="description"><a class="description-search" data-id="' + esc(entry.id) + '" href="' + descriptionSearchUrl(entry) + '" target="_blank" rel="noopener noreferrer">' + highlightNotBooked(entry.description) + "</a></p>" + (entry.notes ? '<p class="notes">' + highlightNotBooked(entry.notes) + "</p>" : "") + renderEntryResources(entry) + '</div><button class="edit-button" type="button" data-action="edit-entry" data-id="' + esc(entry.id) + '">Edit</button></div></article>';
       });
       html += "</div></section>";
     });
     container.innerHTML = html || '<p class="description">No matching events found.</p>';
+    renderAiTip();
+  }
+
+  function renderAiTip() {
+    if (!document.getElementById) return;
+    var tip = document.getElementById("ai-tip");
+    if (tip) tip.innerHTML = aiTipHtml();
   }
 
   function showForm(id) {
@@ -257,7 +279,7 @@
         searchMethodOption("gemini", "Gemini") +
         searchMethodOption("claude", "Claude") +
         searchMethodOption("google", "Google Search") +
-        '</select><p class="description">Used for description links and Add Trip.</p></div><div class="modal-actions"><button type="button" data-action="save-settings">Save</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
+        '</select><p class="description">Used for description links and Add Trip.</p><p class="ai-tip ai-tip-settings">' + aiTipHtml() + '</p></div><div class="modal-actions"><button type="button" data-action="save-settings">Save</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
     );
   }
 
@@ -288,7 +310,9 @@
       return;
     }
     var method = normalizeSettings(appSettings).descriptionSearchMethod;
-    window.open(aiSearchUrl(method, tripPrompt(request)), "_blank", "noopener,noreferrer");
+    var prompt = tripPrompt(request);
+    if (method === "gemini") copyForAi(prompt);
+    window.open(aiSearchUrl(method, prompt), "_blank", "noopener,noreferrer");
   }
 
   function createAiTrip(event) {
@@ -312,6 +336,42 @@
     if (method === "google") return "Google";
     if (method === "claude") return "Claude";
     return "ChatGPT";
+  }
+
+  function aiSignInUrl(method) {
+    if (method === "grok") return "https://grok.com/";
+    if (method === "gemini") return "https://gemini.google.com/";
+    if (method === "claude") return "https://claude.ai/login";
+    if (method === "chatgpt") return "https://chatgpt.com/auth/login";
+    return "";
+  }
+
+  function aiTipHtml(method) {
+    var chosen = normalizeSettings({
+      descriptionSearchMethod: method || normalizeSettings(appSettings).descriptionSearchMethod
+    }).descriptionSearchMethod;
+    if (chosen === "google") return "";
+    var name = searchMethodLabel(chosen);
+    var link = '<a href="' + esc(aiSignInUrl(chosen)) + '" target="_blank" rel="noopener noreferrer">' + esc(name) + "</a>";
+    if (chosen === "gemini") return "Tip: " + link + " opens empty; paste with Ctrl+V.";
+    return "Tip: Event links open in " + link + ". For the best answers, sign in to " + link + " first. It opens in a new tab, and you only need to do it once.";
+  }
+
+  function copyForAi(text) {
+    var value = String(text || "");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).catch(function () {});
+      return;
+    }
+    var field = document.createElement("textarea");
+    field.value = value;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.left = "-9999px";
+    document.body.appendChild(field);
+    field.select();
+    try { document.execCommand("copy"); } catch (error) {}
+    if (field.parentNode) field.parentNode.removeChild(field);
   }
 
   function tripPrompt(description) {
@@ -1667,6 +1727,7 @@
       "- Delete entire trips with typed-name confirmation",
       "- Local search across trip, date, time, location, description, and notes",
       "- Event descriptions open the AI search site chosen in Settings in a new tab. The search starts with \"My travel itinerary includes:\" and adds the trip, date, time, location, description, and notes",
+      "- A one-line tip above the trips, and the same line under the Settings AI dropdown, names the chosen AI and links to its sign-in page. Google Search hides the tip. Gemini copies the search text so it can be pasted with Ctrl+V",
       "- Event locations link to a local destination dashboard",
       "- Main-page location and description links are visibly highlighted and underlined",
       "- Destination dashboards try the optional xAI Grok API proxy first, then Wikipedia, then a Google Search source link if no encyclopedia data is found",
@@ -1735,7 +1796,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=63\" defer></script>",
+      "<script src=\"./travel-log.js?v=64\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -2556,6 +2617,8 @@
     testHost.TRAVEL_LOG_TEST_HOOKS.normalizeImportLine = normalizeImportLine;
     testHost.TRAVEL_LOG_TEST_HOOKS.importEntriesFromText = importEntriesFromText;
     testHost.TRAVEL_LOG_TEST_HOOKS.aiSearchUrl = aiSearchUrl;
+    testHost.TRAVEL_LOG_TEST_HOOKS.aiSignInUrl = aiSignInUrl;
+    testHost.TRAVEL_LOG_TEST_HOOKS.aiTipHtml = aiTipHtml;
     testHost.TRAVEL_LOG_TEST_HOOKS.descriptionSearchText = descriptionSearchText;
     testHost.TRAVEL_LOG_TEST_HOOKS.tripPrompt = tripPrompt;
     testHost.TRAVEL_LOG_TEST_HOOKS.prepareAiItinerary = prepareAiItinerary;
