@@ -209,6 +209,23 @@ assert(plainTip(api.addTripIntroHtml("chatgpt")) === "Ask ChatGPT for an itinera
 assert(plainTip(api.addTripIntroHtml("claude")) === "Ask Claude for an itinerary, then paste the reply below. To use a different AI, click " + gear + ".", "Add Trip names Claude");
 assert(plainTip(api.addTripIntroHtml("gemini")) === "Your request is copied. In Gemini, paste it into the message box, send it, then copy Gemini's reply and paste it below. To use a different AI, click " + gear + ".", "Gemini Add Trip explains the paste");
 
+var draftRequest = { value: "" };
+var draftReply = { value: "" };
+var draftModal = {
+  querySelector: function (selector) {
+    if (selector === '[name="tripRequest"]') return draftRequest;
+    if (selector === '[name="tripReply"]') return draftReply;
+    return null;
+  }
+};
+api.keepAddTripDraft("Spain 2027 Trip, May 3 to May 11.", "May 3 at 1:50 PM fly from LAX");
+api.applyAddTripDraft(draftModal);
+assert(draftRequest.value === "Spain 2027 Trip, May 3 to May 11." && draftReply.value === "May 3 at 1:50 PM fly from LAX", "Add Trip keeps the typed description and reply");
+api.clearAddTripDraft();
+draftRequest.value = "";
+api.applyAddTripDraft(draftModal);
+assert(draftRequest.value === "" && draftReply.value === "May 3 at 1:50 PM fly from LAX", "Closing Add Trip drops the saved description");
+
 if (failures) {
   console.error(failures + " failed");
   process.exit(1);

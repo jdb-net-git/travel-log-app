@@ -22,7 +22,7 @@ Open `index.html` in a browser.
 - The centered `Add Event` button creates new entries
 - Header buttons include `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after a code and a checkbox; `READ ME` displays an embedded read-only copy of this README in the app
 - Floating buttons are `Add Event`, `Settings`, and `Add Trip`
-- Settings can choose the AI search site: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip use that choice. Add Trip accepts a pasted day-by-day list, a table, or import lines
+- Settings can choose the AI search site: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip use that choice. Add Trip accepts a pasted day-by-day list, a table, or import lines. The description and reply stay if you open Settings from that dialog
 - Trips sorted by the first event in each trip, earliest first
 - Events sorted by date inside each trip
 - Compact one-line event display
@@ -107,7 +107,7 @@ http://your-server/travel-log/
 When changing `travel-log.js`, bump the script version in `index.html`, for example:
 
 ```html
-<script src="./travel-log.js?v=67" defer></script>
+<script src="./travel-log.js?v=68" defer></script>
 ```
 
 This helps browsers load the newest script instead of using a cached copy.

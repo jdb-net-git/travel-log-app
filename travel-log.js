@@ -14,6 +14,7 @@
   var loadedFromStorage = false;
   var queuedClicks = [];
   var modalActionId = 0;
+  var addTripDraft = null;
   var applyLocked = false;
   var saveQueue = Promise.resolve(true);
 
@@ -93,7 +94,11 @@
     var control = event.target.closest("[data-action]");
     var action = control ? control.getAttribute("data-action") : "";
     if (action === "close-modal" || event.target.className === "modal-backdrop") {
+      var addTripOpen = !!document.querySelector(".add-trip-modal");
+      var reopenAddTrip = !addTripOpen && !!addTripDraft;
+      if (addTripOpen) addTripDraft = null;
       dismissModal();
+      if (reopenAddTrip) showAddTrip();
       return;
     }
     if (applyLocked) return;
@@ -272,6 +277,7 @@
   }
 
   function showSettings() {
+    rememberAddTripDraft();
     showModal(
       '<section class="modal"><h2>Settings</h2><div class="field"><label for="description-search-method">AI search</label><select id="description-search-method" name="descriptionSearchMethod">' +
         searchMethodOption("chatgpt", "ChatGPT") +
@@ -299,6 +305,27 @@
         esc(name) +
         '</label><textarea id="add-trip-reply" name="tripReply" rows="6" placeholder="Paste the itinerary lines here"></textarea></div><p class="description add-trip-error" hidden>No dated events were found. Paste the reply with a date on each day or event, such as May 3, 2027 at 1:50 PM.</p><div class="modal-actions"><button type="button" data-action="create-ai-trip">Add trip</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
     );
+    applyAddTripDraft(document.querySelector(".add-trip-modal"));
+  }
+
+  function rememberAddTripDraft() {
+    var modal = document.querySelector(".add-trip-modal");
+    if (!modal) return;
+    var request = modal.querySelector('[name="tripRequest"]');
+    var reply = modal.querySelector('[name="tripReply"]');
+    addTripDraft = {
+      request: request ? request.value : "",
+      reply: reply ? reply.value : ""
+    };
+  }
+
+  function applyAddTripDraft(modal) {
+    if (!modal || !addTripDraft) return;
+    var request = modal.querySelector('[name="tripRequest"]');
+    var reply = modal.querySelector('[name="tripReply"]');
+    if (request) request.value = addTripDraft.request;
+    if (reply) reply.value = addTripDraft.reply;
+    if (request && request.focus && addTripDraft.request) request.focus();
   }
 
   function askAiTrip(event) {
@@ -327,6 +354,7 @@
       modal.querySelector(reply ? '[name="tripReply"]' : '[name="tripRequest"]').focus();
       return;
     }
+    addTripDraft = null;
     entries = entries.concat(imported);
     persistAndRender();
   }
@@ -419,7 +447,10 @@
     var modal = event.target.closest(".modal");
     var method = modal.querySelector('[name="descriptionSearchMethod"]').value;
     appSettings = normalizeSettings({ descriptionSearchMethod: method });
-    persistAndRender();
+    var returnToAddTrip = !!addTripDraft;
+    persistAndRender().then(function (saved) {
+      if (returnToAddTrip && saved !== false) showAddTrip();
+    });
   }
 
   function chooseImportFile() {
@@ -1736,7 +1767,7 @@
       "- The centered `Add Event` button creates new entries",
       "- Header buttons include `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after a code and a checkbox; `READ ME` displays this embedded README text in the app",
       "- Floating buttons are `Add Event`, `Settings`, and `Add Trip`",
-      "- Settings can choose the AI search site: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip use that choice. Add Trip accepts a pasted day-by-day list, a table, or import lines",
+      "- Settings can choose the AI search site: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip use that choice. Add Trip accepts a pasted day-by-day list, a table, or import lines. The description and reply stay if you open Settings from that dialog",
       "- Trips sorted by the first event in each trip, earliest first",
       "- Events sorted by date inside each trip",
       "- Compact one-line event display",
@@ -1821,7 +1852,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=67\" defer></script>",
+      "<script src=\"./travel-log.js?v=68\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -2645,6 +2676,11 @@
     testHost.TRAVEL_LOG_TEST_HOOKS.aiSignInUrl = aiSignInUrl;
     testHost.TRAVEL_LOG_TEST_HOOKS.aiTipHtml = aiTipHtml;
     testHost.TRAVEL_LOG_TEST_HOOKS.addTripIntroHtml = addTripIntroHtml;
+    testHost.TRAVEL_LOG_TEST_HOOKS.keepAddTripDraft = function (request, reply) {
+      addTripDraft = { request: String(request || ""), reply: String(reply || "") };
+    };
+    testHost.TRAVEL_LOG_TEST_HOOKS.applyAddTripDraft = applyAddTripDraft;
+    testHost.TRAVEL_LOG_TEST_HOOKS.clearAddTripDraft = function () { addTripDraft = null; };
     testHost.TRAVEL_LOG_TEST_HOOKS.descriptionSearchText = descriptionSearchText;
     testHost.TRAVEL_LOG_TEST_HOOKS.tripPrompt = tripPrompt;
     testHost.TRAVEL_LOG_TEST_HOOKS.prepareAiItinerary = prepareAiItinerary;
