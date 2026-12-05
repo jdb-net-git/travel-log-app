@@ -45,7 +45,7 @@ Status: **verified** and pushed on 2026-12-05 as commit `86ac392`. The GitHub pu
 
 ## 4. Text import mangling details
 
-This only matters if you import itineraries from text files. Status: **verified** on 2026-12-05. Combined in the working tree. The GitHub pull requests are still open.
+This only matters if you import itineraries from text files. Status: **verified** and pushed on 2026-12-05 as commit `ecbca1b`. The GitHub pull requests are still open.
 
 | PR | Status | What it protects |
 |----|--------|------------------|
@@ -63,7 +63,7 @@ This only matters if you import itineraries from text files. Status: **verified*
 
 - Work one group at a time. Combine that group's changes in the working tree, then test them together.
 - Do not merge the original pull requests until the combined change is verified and explicitly approved.
-- Group 1 is on `main` as commit `8905464`. Group 2 was skipped. Group 3 is on `main` as commit `86ac392`. Group 4 is verified.
+- Group 1 is on `main` as commit `8905464`. Group 2 was skipped. Group 3 is on `main` as commit `86ac392`. Group 4 is on `main` as commit `ecbca1b`.
 
 ### Group 1 work log
 
