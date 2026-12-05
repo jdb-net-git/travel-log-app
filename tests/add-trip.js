@@ -177,27 +177,37 @@ function hrefCount(html, href) {
   return count;
 }
 
+var gear = "\u2699";
 var claudeTip = api.aiTipHtml("claude");
-assert(plainTip(claudeTip) === "Tip: Event links open in Claude. For the best answers, sign in to Claude first. It opens in a new tab, and you only need to do it once.", "Claude tip names Claude in both places");
-assert(hrefCount(claudeTip, "https://claude.ai/login") === 2, "Both Claude mentions link to the sign-in page");
+assert(plainTip(claudeTip) === "Tip: Event links ask Claude about that event. For the best answers, sign in to Claude once in another tab first. If Claude asks you to sign in, your question will still be there afterward. To use a different AI, click " + gear + ".", "Claude tip keeps the question after sign-in");
+assert(hrefCount(claudeTip, "https://claude.ai/login") === 1, "The Claude sign-in phrase is one link");
+assert(claudeTip.indexOf(">sign in to Claude<") !== -1, "The Claude link is the sign-in phrase");
 assert(api.aiSignInUrl("claude") === "https://claude.ai/login", "Claude sign-in URL");
 
 var chatgptTip = api.aiTipHtml("chatgpt");
-assert(plainTip(chatgptTip).indexOf("Event links open in ChatGPT") !== -1 && plainTip(chatgptTip).indexOf("sign in to ChatGPT first") !== -1, "ChatGPT tip names ChatGPT");
-assert(hrefCount(chatgptTip, "https://chatgpt.com/auth/login") === 2, "Both ChatGPT mentions link to the login page");
+assert(plainTip(chatgptTip) === "Tip: Event links ask ChatGPT about that event. For the best answers, sign in to ChatGPT once in another tab first. To use a different AI, click " + gear + ".", "ChatGPT tip names ChatGPT and the gear");
+assert(hrefCount(chatgptTip, "https://chatgpt.com/auth/login") === 1, "The ChatGPT sign-in phrase is one link");
+assert(chatgptTip.indexOf('class="tip-gear"') !== -1, "The tip uses the Settings gear");
 
 var grokTip = api.aiTipHtml("grok");
-assert(plainTip(grokTip).indexOf("sign in to Grok first") !== -1, "Grok tip asks for a sign-in");
-assert(hrefCount(grokTip, "https://grok.com/") === 2, "Both Grok mentions link to grok.com");
+assert(plainTip(grokTip) === "Tip: Event links ask Grok about that event. For the best answers, sign in to Grok once in another tab first. To use a different AI, click " + gear + ".", "Grok tip names Grok");
+assert(hrefCount(grokTip, "https://grok.com/") === 1, "The Grok sign-in phrase links to grok.com");
 
 var geminiTip = api.aiTipHtml("gemini");
-assert(plainTip(geminiTip) === "Tip: Gemini opens empty; paste with Ctrl+V.", "Gemini tip says to paste");
-assert(hrefCount(geminiTip, "https://gemini.google.com/") === 1, "Gemini tip links to gemini.google.com");
+assert(plainTip(geminiTip) === "Tip: Gemini can't receive questions from a link, so we copy your question for you. When Gemini opens, click its message box and paste (Ctrl+V, Cmd+V on a Mac, or press and hold on a phone). To use a different AI, click " + gear + ".", "Gemini tip explains the paste");
+assert(geminiTip.indexOf("gemini.google.com") === -1, "The Gemini tip does not pretend a link can send the question");
 
-assert(api.aiTipHtml("google") === "", "Google Search hides the tip");
+assert(plainTip(api.aiTipHtml("google")) === "Event links open a Google search. To use an AI instead, click " + gear + ".", "Google Search says a search opens and an AI is available");
 assert(api.aiSignInUrl("google") === "", "Google Search has no sign-in link");
 assert(plainTip(api.aiTipHtml()) === plainTip(chatgptTip), "The saved default tip is ChatGPT");
 assert(api.aiTipHtml("nope") === chatgptTip, "An unknown method uses the ChatGPT tip");
+assert(plainTip(api.aiTipHtml("chatgpt", "settings")) === "Tip: Event links ask ChatGPT about that event. For the best answers, sign in to ChatGPT once in another tab first. Pick a different AI from the list above.", "Settings points at the AI list");
+assert(api.aiTipHtml("claude", "settings").indexOf("tip-gear") === -1 && api.aiTipHtml("claude", "settings").indexOf("If Claude asks you to sign in") !== -1, "Settings keeps the Claude note and drops the gear");
+assert(plainTip(api.aiTipHtml("gemini", "settings")).indexOf("Pick a different AI from the list above.") !== -1, "Gemini settings tip points at the list");
+assert(plainTip(api.aiTipHtml("google", "settings")) === "Event links open a Google search. Pick a different AI from the list above.", "Google settings tip points at the list");
+assert(plainTip(api.addTripIntroHtml("chatgpt")) === "Ask ChatGPT for an itinerary, then paste the reply below. To use a different AI, click " + gear + ".", "Add Trip names ChatGPT and the gear");
+assert(plainTip(api.addTripIntroHtml("claude")) === "Ask Claude for an itinerary, then paste the reply below. To use a different AI, click " + gear + ".", "Add Trip names Claude");
+assert(plainTip(api.addTripIntroHtml("gemini")) === "Your request is copied. In Gemini, paste it into the message box, send it, then copy Gemini's reply and paste it below. To use a different AI, click " + gear + ".", "Gemini Add Trip explains the paste");
 
 if (failures) {
   console.error(failures + " failed");

@@ -26,7 +26,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=64" defer></script>
+<script src="./travel-log.js?v=65" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
@@ -84,7 +84,7 @@ This means:
 - Trip delete requires typing the displayed trip name, case-insensitive, before deleting all linked events.
 - Search filters events by trip, date, time, location, description, and notes.
 - Event descriptions open the AI search site chosen in Settings in a new tab. The query starts with "My travel itinerary includes:" and includes the trip, date, time, location, description, and notes.
-- A one-line tip above the trips, and the same line under the Settings AI dropdown, names the chosen AI and links to its sign-in page. Google Search hides the tip. Gemini copies the search text so it can be pasted with Ctrl+V.
+- A tip above the trips follows the AI in Settings. It explains the event link, links to the sign-in page, and ends with a small gear like the Settings button. Google Search says the link opens a Google search. Gemini explains that the question is copied for pasting. Settings shows the same tip and points at the AI list instead of the gear. Add Trip asks that AI for an itinerary, and the Gemini version says to paste the copied request.
 - Event locations link to `place.html` with location and trip query parameters.
 - Main-page location and description links are visibly highlighted and underlined.
 - Location dashboards try an optional xAI Grok API proxy first, then Wikipedia, then a Google Search source link if no encyclopedia data is found.

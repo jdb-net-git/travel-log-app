@@ -152,7 +152,7 @@
     if (event.target && event.target.name === "descriptionSearchMethod") {
       var settingsModal = event.target.closest(".modal");
       var settingsTip = settingsModal ? settingsModal.querySelector(".ai-tip-settings") : null;
-      if (settingsTip) settingsTip.innerHTML = aiTipHtml(event.target.value);
+      if (settingsTip) settingsTip.innerHTML = aiTipHtml(event.target.value, "settings");
       return;
     }
     if (!event.target || event.target.name !== "tripPicker") return;
@@ -279,7 +279,7 @@
         searchMethodOption("gemini", "Gemini") +
         searchMethodOption("claude", "Claude") +
         searchMethodOption("google", "Google Search") +
-        '</select><p class="description">Used for description links and Add Trip.</p><p class="ai-tip ai-tip-settings">' + aiTipHtml() + '</p></div><div class="modal-actions"><button type="button" data-action="save-settings">Save</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
+        '</select><p class="description">Used for description links and Add Trip.</p><p class="ai-tip ai-tip-settings">' + aiTipHtml(appSettings.descriptionSearchMethod, "settings") + '</p></div><div class="modal-actions"><button type="button" data-action="save-settings">Save</button><button type="button" data-action="close-modal">Cancel</button></div></section>'
     );
   }
 
@@ -288,11 +288,12 @@
   }
 
   function showAddTrip() {
-    var name = searchMethodLabel(normalizeSettings(appSettings).descriptionSearchMethod);
+    var method = normalizeSettings(appSettings).descriptionSearchMethod;
+    var name = searchMethodLabel(method);
     showModal(
-      '<section class="modal add-trip-modal"><h2>Add Trip</h2><p class="description">Ask ' +
-        esc(name) +
-        ' for an itinerary, then paste the reply below. The AI is the one chosen in Settings.</p><div class="field"><label for="add-trip-request">Trip description</label><textarea id="add-trip-request" name="tripRequest" rows="5" placeholder="Spain 2027 Trip, May 3 to May 11. Fly LAX to Madrid on May 3 at 1:50 PM. Stay at the Radisson, then the train to Bilbao on May 6 at 10:00 AM. Fly home May 11."></textarea></div><p class="description">Include a trip name and year, the start date and how many days, cities in visit order, flight or train times with AM or PM, hotel names and nights, and anything not booked yet.</p><div class="modal-actions"><button type="button" data-action="ask-ai-trip">Ask ' +
+      '<section class="modal add-trip-modal"><h2>Add Trip</h2><p class="description">' +
+        addTripIntroHtml(method) +
+        '</p><div class="field"><label for="add-trip-request">Trip description</label><textarea id="add-trip-request" name="tripRequest" rows="5" placeholder="Spain 2027 Trip, May 3 to May 11. Fly LAX to Madrid on May 3 at 1:50 PM. Stay at the Radisson, then the train to Bilbao on May 6 at 10:00 AM. Fly home May 11."></textarea></div><p class="description">Include a trip name and year, the start date and how many days, cities in visit order, flight or train times with AM or PM, hotel names and nights, and anything not booked yet.</p><div class="modal-actions"><button type="button" data-action="ask-ai-trip">Ask ' +
         esc(name) +
         '</button></div><div class="field"><label for="add-trip-reply">Itinerary from ' +
         esc(name) +
@@ -346,15 +347,39 @@
     return "";
   }
 
-  function aiTipHtml(method) {
+  function tipGearHtml() {
+    return '<span class="tip-gear">\u2699</span>';
+  }
+
+  function tipCloserHtml(where, google) {
+    if (where === "settings") return "Pick a different AI from the list above.";
+    if (google) return "To use an AI instead, click " + tipGearHtml() + ".";
+    return "To use a different AI, click " + tipGearHtml() + ".";
+  }
+
+  function aiTipHtml(method, where) {
     var chosen = normalizeSettings({
       descriptionSearchMethod: method || normalizeSettings(appSettings).descriptionSearchMethod
     }).descriptionSearchMethod;
-    if (chosen === "google") return "";
     var name = searchMethodLabel(chosen);
-    var link = '<a href="' + esc(aiSignInUrl(chosen)) + '" target="_blank" rel="noopener noreferrer">' + esc(name) + "</a>";
-    if (chosen === "gemini") return "Tip: " + link + " opens empty; paste with Ctrl+V.";
-    return "Tip: Event links open in " + link + ". For the best answers, sign in to " + link + " first. It opens in a new tab, and you only need to do it once.";
+    if (chosen === "google") return "Event links open a Google search. " + tipCloserHtml(where, true);
+    if (chosen === "gemini") {
+      return "<strong>Tip:</strong> Gemini can't receive questions from a link, so we copy your question for you. When Gemini opens, click its message box and paste (Ctrl+V, Cmd+V on a Mac, or press and hold on a phone). " + tipCloserHtml(where);
+    }
+    var signIn = '<a href="' + esc(aiSignInUrl(chosen)) + '" target="_blank" rel="noopener noreferrer">sign in to ' + esc(name) + "</a>";
+    var text = "<strong>Tip:</strong> Event links ask " + esc(name) + " about that event. For the best answers, " + signIn + " once in another tab first. ";
+    if (chosen === "claude") text += "If Claude asks you to sign in, your question will still be there afterward. ";
+    return text + tipCloserHtml(where);
+  }
+
+  function addTripIntroHtml(method) {
+    var chosen = normalizeSettings({
+      descriptionSearchMethod: method || normalizeSettings(appSettings).descriptionSearchMethod
+    }).descriptionSearchMethod;
+    if (chosen === "gemini") {
+      return "Your request is copied. In Gemini, paste it into the message box, send it, then copy Gemini's reply and paste it below. " + tipCloserHtml();
+    }
+    return "Ask " + esc(searchMethodLabel(chosen)) + " for an itinerary, then paste the reply below. " + tipCloserHtml();
   }
 
   function copyForAi(text) {
@@ -1727,7 +1752,7 @@
       "- Delete entire trips with typed-name confirmation",
       "- Local search across trip, date, time, location, description, and notes",
       "- Event descriptions open the AI search site chosen in Settings in a new tab. The search starts with \"My travel itinerary includes:\" and adds the trip, date, time, location, description, and notes",
-      "- A one-line tip above the trips, and the same line under the Settings AI dropdown, names the chosen AI and links to its sign-in page. Google Search hides the tip. Gemini copies the search text so it can be pasted with Ctrl+V",
+      "- A tip above the trips follows the AI in Settings. It explains the event link, links to the sign-in page, and ends with a small gear like the Settings button. Google Search says the link opens a Google search. Gemini explains that the question is copied for pasting. Settings shows the same tip and points at the AI list instead of the gear. Add Trip asks that AI for an itinerary, and the Gemini version says to paste the copied request",
       "- Event locations link to a local destination dashboard",
       "- Main-page location and description links are visibly highlighted and underlined",
       "- Destination dashboards try the optional xAI Grok API proxy first, then Wikipedia, then a Google Search source link if no encyclopedia data is found",
@@ -1796,7 +1821,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=64\" defer></script>",
+      "<script src=\"./travel-log.js?v=65\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -2619,6 +2644,7 @@
     testHost.TRAVEL_LOG_TEST_HOOKS.aiSearchUrl = aiSearchUrl;
     testHost.TRAVEL_LOG_TEST_HOOKS.aiSignInUrl = aiSignInUrl;
     testHost.TRAVEL_LOG_TEST_HOOKS.aiTipHtml = aiTipHtml;
+    testHost.TRAVEL_LOG_TEST_HOOKS.addTripIntroHtml = addTripIntroHtml;
     testHost.TRAVEL_LOG_TEST_HOOKS.descriptionSearchText = descriptionSearchText;
     testHost.TRAVEL_LOG_TEST_HOOKS.tripPrompt = tripPrompt;
     testHost.TRAVEL_LOG_TEST_HOOKS.prepareAiItinerary = prepareAiItinerary;
