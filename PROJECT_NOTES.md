@@ -26,7 +26,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=65" defer></script>
+<script src="./travel-log.js?v=66" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
@@ -65,8 +65,8 @@ This means:
 - Events sorted by date inside each trip.
 - One event per line/card.
 - Floating `Add Event` button at the top center for adding an event.
-- Floating `Add Trip` button, next to Settings, asks the selected AI for an itinerary and adds the pasted reply as events. A day-by-day list, a table, or import lines all count.
-- Floating `Settings` button opens app settings.
+- Floating `Settings` button, between Add Event and Add Trip, opens app settings.
+- Floating `Add Trip` button asks the selected AI for an itinerary and adds the pasted reply as events. A day-by-day list, a table, or import lines all count.
 - Header action row includes `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after the user types a random 4-character code and checks a box; `READ ME` opens an embedded read-only README copy from `readmeText()` in `travel-log.js`; keep it synchronized whenever `README.md` changes.
 - Settings include the AI search method: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip both use it.
 - Event edit button on each entry.

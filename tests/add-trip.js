@@ -19,7 +19,7 @@ var floating = page.slice(page.indexOf('class="top-floating-actions"'));
 var addAt = floating.indexOf('data-action="add"');
 var tripAt = floating.indexOf('data-action="add-trip"');
 var settingsAt = floating.indexOf('data-action="settings"');
-assert(addAt !== -1 && tripAt !== -1 && settingsAt !== -1 && addAt < tripAt && tripAt < settingsAt, "Add Trip sits between Add Event and Settings");
+assert(addAt !== -1 && tripAt !== -1 && settingsAt !== -1 && addAt < settingsAt && settingsAt < tripAt, "Settings sits between Add Event and Add Trip");
 assert(source.indexOf('searchMethodOption("claude", "Claude")') !== -1, "Settings offers Claude");
 assert(source.indexOf("Include a trip name and year") !== -1, "Add Trip suggests the details that import cleanly");
 
