@@ -1215,11 +1215,15 @@
       var dmyMonth = aiMonthNumber(dmy[2]);
       if (dmyYear && aiValidDate(dmyYear, dmyMonth, dmy[1])) return aiIso(dmyYear, dmyMonth, dmy[1]);
     }
-    var slash = source.match(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2}|\d{4}))?\b/);
+    // A dotted pair such as 4.5 is a rating or a duration, not a month and day.
+    // Only a dotted date that includes a year, such as 5.3.2027, is a date.
+    var slash = source.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\b/);
     if (slash) {
       var slashYear = slash[3] ? aiExpandYear(slash[3]) : yearHint;
       if (slashYear && aiValidDate(slashYear, slash[1], slash[2])) return aiIso(slashYear, slash[1], slash[2]);
     }
+    var dotted = source.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})\b/);
+    if (dotted && aiValidDate(dotted[3], dotted[1], dotted[2])) return aiIso(dotted[3], dotted[1], dotted[2]);
     var dashed = source.match(/\b(\d{1,2})-(\d{1,2})-(\d{2}|\d{4})\b/);
     if (dashed && aiValidDate(dashed[3], dashed[1], dashed[2])) return aiIso(dashed[3], dashed[1], dashed[2]);
     return "";
@@ -1233,7 +1237,7 @@
 
   function aiStripLeadingWhen(line) {
     var text = String(line || "").trim();
-    var leadingDate = new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}|(?:" + aiMonthPattern() + ")\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|\\s+)(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + aiMonthPattern() + ")\\.?(?:,\\s*|\\s+)?(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}[/\\-.]\\d{1,2}(?:[/\\-.](?:\\d{2}|\\d{4}))?)\\b\\s*", "i");
+    var leadingDate = new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}|(?:" + aiMonthPattern() + ")\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|\\s+)(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + aiMonthPattern() + ")\\.?(?:,\\s*|\\s+)?(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}[/\\-]\\d{1,2}(?:[/\\-](?:\\d{2}|\\d{4}))?|\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2}|\\d{4}))\\b\\s*", "i");
     var guard = 0;
     while (text && guard < 6) {
       guard += 1;
@@ -1243,7 +1247,7 @@
         .replace(/^date\s*:\s*/i, "")
         .replace(/^on\s+/i, "");
       next = next.replace(leadingDate, "");
-      next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b\s*/i, "");
+      next = next.replace(/^(?:at\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)\b\s*/i, "");
       next = next.replace(/^\d{1,2}:\d{2}\b\s*/, "");
       next = next.replace(/^[,:)\]\-–—]+\s*/, "").replace(/^\(\s*/, "");
       if (next === text) break;
@@ -1618,7 +1622,7 @@
   function importTime(text) {
     var source = String(text || "");
     // A clock may start the line ("4:45 PM Arrive") or use 24-hour form ("13:50 Arrive").
-    var match = source.match(/(?:^|@|\s)(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
+    var match = source.match(/(?:^|@|\s)(\d{1,2})(?:[:.](\d{2}))?\s*(AM|PM)\b/i);
     if (match) return canonicalTime(match[1] + ":" + (match[2] || "00") + " " + match[3]);
     var h24 = source.match(/(?:^|@|\s)(\d{1,2}):(\d{2})\b(?!\s*(?:AM|PM)\b)/i);
     if (!h24) return "";
@@ -1877,7 +1881,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=70\" defer></script>",
+      "<script src=\"./travel-log.js?v=71\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",

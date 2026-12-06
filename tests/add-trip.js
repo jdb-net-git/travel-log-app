@@ -129,6 +129,24 @@ assert(prettyEvents[1].date === "2027-05-03" && prettyEvents[1].time === "22:30"
 assert(prettyEvents[2].date === "2027-05-06" && prettyEvents[2].time === "10:00", "The next dated day is a separate event");
 assert(prettyEvents[0].description.indexOf("not booked") !== -1, "Not-booked wording stays in the description");
 
+var decimalDay = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "- Depart LAX at 10.30 AM",
+  "- Stay at the 4.5 star Radisson for 2.5 hours",
+  "- Dinner in Madrid at 8:00 PM",
+  "May 6, 2027",
+  "- Train to Bilbao at 10:00 AM"
+].join("\n");
+var decimalEvents = api.parseFreeformEvents(api.prepareAiItinerary(decimalDay));
+assert(decimalEvents.length === 4, "A rating inside a day does not add or drop events");
+assert(decimalEvents[0].date === "2027-05-03" && decimalEvents[0].time === "10:30" && decimalEvents[0].location === "LAX", "A dotted morning clock stays on the day heading");
+assert(decimalEvents[1].date === "2027-05-03" && decimalEvents[1].description.indexOf("4.5") !== -1, "A hotel rating stays in the description and does not become a date");
+assert(decimalEvents[2].date === "2027-05-03" && decimalEvents[2].time === "20:00", "The next event keeps the day heading after a rating");
+assert(decimalEvents[3].date === "2027-05-06" && decimalEvents[3].time === "10:00", "The following day heading is unchanged");
+var dottedYear = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\n5.3.2027 Fly to Madrid from LAX"));
+assert(dottedYear.length === 1 && dottedYear[0].date === "2027-05-03" && dottedYear[0].location === "LAX", "A dotted date with a year still imports");
+
 var table = [
   "Lisbon 2028 Trip",
   "",
