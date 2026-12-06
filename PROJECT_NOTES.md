@@ -13,6 +13,8 @@ This is a mobile-first Travel Log app for tracking trip events. It is designed t
 - `grok-place-proxy.example.js`: Optional server-side xAI Grok API proxy. It reads `XAI_API_KEY` from the server environment so the key is not exposed in browser JavaScript.
 - `README.md`: Short run/deploy notes.
 
+Google Tag Manager container `GTM-MXLMC6RB` is in the head of `index.html` and `place.html`, with the noscript iframe at the start of each body.
+
 Older/generated files such as `styles.css`, `src/`, and `travel-log-fresh.html` are not required for the current app unless intentionally reused later.
 
 ## Current Load Page
