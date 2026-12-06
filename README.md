@@ -84,13 +84,15 @@ travel-log.js
 place.html
 place.js
 grok-place-proxy.example.js
+robots.txt
+sitemap.xml
 ```
 
 Example Fedora/Nginx path:
 
 ```bash
 sudo mkdir -p /usr/share/nginx/html/travel-log
-sudo cp index.html travel-log.js place.html place.js /usr/share/nginx/html/travel-log/
+sudo cp index.html travel-log.js place.html place.js robots.txt sitemap.xml /usr/share/nginx/html/travel-log/
 sudo systemctl reload nginx
 ```
 
@@ -107,7 +109,7 @@ http://your-server/travel-log/
 When changing `travel-log.js`, bump the script version in `index.html`, for example:
 
 ```html
-<script src="./travel-log.js?v=70" defer></script>
+<script src="./travel-log.js?v=71" defer></script>
 ```
 
 This helps browsers load the newest script instead of using a cached copy.

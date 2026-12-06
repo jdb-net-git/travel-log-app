@@ -26,7 +26,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=70" defer></script>
+<script src="./travel-log.js?v=71" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
@@ -183,6 +183,8 @@ travel-log.js
 place.html
 place.js
 grok-place-proxy.example.js
+robots.txt
+sitemap.xml
 ```
 
 Suggested Nginx path:
@@ -196,6 +198,8 @@ URL after deploy:
 ```text
 http://<server-ip>/travel-log/
 ```
+
+`robots.txt` allows the public pages, skips `/tests/`, and points crawlers at `sitemap.xml`. The sitemap lists `https://travel.jdb.net/` and `https://travel.jdb.net/place.html`.
 
 ## Known Limitations
 
