@@ -15,7 +15,6 @@
   var queuedClicks = [];
   var modalActionId = 0;
   var addTripDraft = null;
-  var preferredTrip = "";
   var applyLocked = false;
   var saveQueue = Promise.resolve(true);
 
@@ -164,10 +163,7 @@
     if (!event.target || event.target.name !== "tripPicker") return;
     var modal = event.target.closest(".modal");
     var tripInput = modal ? modal.querySelector('[name="trip"]') : null;
-    if (tripInput && event.target.value) {
-      tripInput.value = event.target.value;
-      rememberTripChoice(event.target.value);
-    }
+    if (tripInput && event.target.value) tripInput.value = event.target.value;
   }
 
   function render() {
@@ -451,7 +447,10 @@
   function saveSettings(event) {
     var modal = event.target.closest(".modal");
     var method = modal.querySelector('[name="descriptionSearchMethod"]').value;
-    appSettings = normalizeSettings({ descriptionSearchMethod: method });
+    appSettings = normalizeSettings({
+      descriptionSearchMethod: method,
+      defaultTrip: appSettings.defaultTrip
+    });
     var returnToAddTrip = !!addTripDraft;
     persistAndRender().then(function (saved) {
       if (returnToAddTrip && saved !== false) showAddTrip();
@@ -708,6 +707,7 @@
         return item(nextTrip, entry.date, entry.time, entry.location, entry.description, entry.notes, entry.id, entry.attachments, entry.links);
       });
       applyRenamedTripResources(originalTrip, nextTrip, keptAttachments.concat(newAttachments), links);
+      if ((appSettings.defaultTrip || "") === originalTrip) rememberTripChoice(nextTrip);
       return persistAndRender();
     }, function () {
       if (actionId !== modalActionId) return;
@@ -752,6 +752,7 @@
       return entry.trip !== originalTrip;
     });
     delete tripResources[originalTrip];
+    if ((appSettings.defaultTrip || "") === originalTrip) rememberTripChoice("");
     persistAndRender();
   }
 
@@ -1676,27 +1677,30 @@
     return '<div class="link-grid"><div class="field"><label for="' + formId + '-link-label">Link label</label><input id="' + formId + '-link-label" name="linkLabel" placeholder="Tickets"></div><div class="field"><label for="' + formId + '-link-url">Link URL</label><input id="' + formId + '-link-url" name="linkUrl" type="url" placeholder="https://"></div></div>';
   }
 
-  function firstTripName() {
-    var groups = tripGroupsForRender(entries, false);
-    return groups.length ? groups[0][0] : "";
+  function tripsInPageOrder() {
+    return tripGroupsForRender(entries, false).map(function (group) {
+      return group[0];
+    });
   }
 
   function defaultTripName() {
-    if (preferredTrip && knownTripNames().indexOf(preferredTrip) !== -1) return preferredTrip;
-    return firstTripName();
+    var saved = appSettings.defaultTrip || "";
+    var trips = tripsInPageOrder();
+    if (saved && trips.indexOf(saved) !== -1) return saved;
+    return trips.length ? trips[0] : "";
   }
 
   function rememberTripChoice(name) {
     var trip = String(name || "").trim();
-    if (trip) preferredTrip = trip;
+    if (trip === (appSettings.defaultTrip || "")) return;
+    appSettings = normalizeSettings({
+      descriptionSearchMethod: appSettings.descriptionSearchMethod,
+      defaultTrip: trip
+    });
   }
 
   function renderTripPicker(formId, selectedTrip) {
-    var trips = unique(entries.map(function (entry) {
-      return entry.trip || "";
-    }).filter(Boolean)).sort(function (a, b) {
-      return a.localeCompare(b);
-    });
+    var trips = tripsInPageOrder();
     return '<div class="field"><label for="' + esc(formId) + '-trip-picker">Existing trips</label><select id="' + esc(formId) + '-trip-picker" name="tripPicker"><option value="">Choose</option>' + trips.map(function (trip) {
       return '<option value="' + esc(trip) + '"' + (trip === selectedTrip ? " selected" : "") + ">" + esc(trip) + "</option>";
     }).join("") + "</select></div>";
@@ -1793,7 +1797,7 @@
       "- Events sorted by date inside each trip",
       "- Compact one-line event display",
       "- Add and edit events",
-      "- Add events with a Trip field that supports both typed text and a visible existing-trip dropdown. Add Event starts on the first trip, then keeps the last trip you pick",
+      "- Add events with a Trip field that supports both typed text and a visible existing-trip dropdown. Add Event starts on the first trip, then keeps the last trip you save in this browser. Existing trips are listed in the same order as the page",
       "- Add one or more file attachments or links to events",
       "- Add trip-level attachments or links from the trip edit screen",
       "- Delete links and attachments from the event or trip edit screen",
@@ -1873,7 +1877,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=69\" defer></script>",
+      "<script src=\"./travel-log.js?v=70\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -2509,13 +2513,14 @@
   }
 
   function defaultSettings() {
-    return { descriptionSearchMethod: "chatgpt" };
+    return { descriptionSearchMethod: "chatgpt", defaultTrip: "" };
   }
 
   function normalizeSettings(settings) {
     var method = settings && settings.descriptionSearchMethod;
     if (["chatgpt", "grok", "gemini", "claude", "google"].indexOf(method) === -1) method = "chatgpt";
-    return { descriptionSearchMethod: method };
+    var trip = settings && typeof settings.defaultTrip === "string" ? settings.defaultTrip : "";
+    return { descriptionSearchMethod: method, defaultTrip: trip };
   }
 
   function compressText(text) {
@@ -2704,6 +2709,8 @@
     testHost.TRAVEL_LOG_TEST_HOOKS.clearAddTripDraft = function () { addTripDraft = null; };
     testHost.TRAVEL_LOG_TEST_HOOKS.defaultTripName = defaultTripName;
     testHost.TRAVEL_LOG_TEST_HOOKS.rememberTripChoice = rememberTripChoice;
+    testHost.TRAVEL_LOG_TEST_HOOKS.tripsInPageOrder = tripsInPageOrder;
+    testHost.TRAVEL_LOG_TEST_HOOKS.savedTripDefault = function () { return appSettings.defaultTrip || ""; };
     testHost.TRAVEL_LOG_TEST_HOOKS.descriptionSearchText = descriptionSearchText;
     testHost.TRAVEL_LOG_TEST_HOOKS.tripPrompt = tripPrompt;
     testHost.TRAVEL_LOG_TEST_HOOKS.prepareAiItinerary = prepareAiItinerary;

@@ -231,10 +231,14 @@ api.setEntries([
   { id: "a", trip: "Alaska Trip", date: "2027-06-01", time: "", location: "A", description: "Later", notes: "", attachments: [], links: [] }
 ]);
 assert(api.defaultTripName() === "Zurich Trip", "Add Event starts on the first trip");
+assert(api.tripsInPageOrder().join("|") === "Zurich Trip|Alaska Trip", "Existing trips follow the page order");
 api.rememberTripChoice("Alaska Trip");
-assert(api.defaultTripName() === "Alaska Trip", "The chosen trip stays the default");
+assert(api.defaultTripName() === "Alaska Trip" && api.savedTripDefault() === "Alaska Trip", "Saving a trip stores that choice");
 api.rememberTripChoice("Gone Trip");
 assert(api.defaultTripName() === "Zurich Trip", "A missing trip falls back to the first trip");
+assert(api.normalizeSettings({ descriptionSearchMethod: "claude", defaultTrip: "Alaska Trip" }).defaultTrip === "Alaska Trip", "The saved trip stays with the AI setting");
+assert(api.normalizeSettings({ descriptionSearchMethod: "grok" }).defaultTrip === "", "A missing trip default stays blank");
+assert(source.indexOf("rememberTripChoice(event.target.value)") === -1, "Changing the trip list does not save the default");
 
 if (failures) {
   console.error(failures + " failed");

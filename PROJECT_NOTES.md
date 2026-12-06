@@ -26,7 +26,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=69" defer></script>
+<script src="./travel-log.js?v=70" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
@@ -70,7 +70,7 @@ This means:
 - Header action row includes `BACKUP`, `READ ME`, `CLEAR ALL`, `TXT`, and `PDF`; `CLEAR ALL` erases trips, events, links, and attachments after the user types a random 4-character code and checks a box; `READ ME` opens an embedded read-only README copy from `readmeText()` in `travel-log.js`; keep it synchronized whenever `README.md` changes.
 - Settings include the AI search method: ChatGPT, Grok, Gemini, Claude, or Google Search. Description links and Add Trip both use it.
 - Event edit button on each entry.
-- Event add/edit Trip field is typed text with a visible existing-trip dropdown that fills the text field. A new event starts on the first trip, then keeps the last trip you pick.
+- Event add/edit Trip field is typed text with a visible existing-trip dropdown that fills the text field. A new event starts on the first trip, then keeps the last trip you save in this browser. The dropdown lists trips in the same order as the page.
 - Event add/edit supports file attachments and links stored with the event.
 - Trip edit supports trip-level attachments and links, displayed below the trip heading above the first event.
 - Existing links and attachments can be deleted from the event or trip edit screen.

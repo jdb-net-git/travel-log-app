@@ -27,7 +27,7 @@ Open `index.html` in a browser.
 - Events sorted by date inside each trip
 - Compact one-line event display
 - Add and edit events
-- Add events with a Trip field that supports both typed text and a visible existing-trip dropdown. Add Event starts on the first trip, then keeps the last trip you pick
+- Add events with a Trip field that supports both typed text and a visible existing-trip dropdown. Add Event starts on the first trip, then keeps the last trip you save in this browser. Existing trips are listed in the same order as the page
 - Add one or more file attachments or links to events
 - Add trip-level attachments or links from the trip edit screen
 - Delete links and attachments from the event or trip edit screen
@@ -107,7 +107,7 @@ http://your-server/travel-log/
 When changing `travel-log.js`, bump the script version in `index.html`, for example:
 
 ```html
-<script src="./travel-log.js?v=69" defer></script>
+<script src="./travel-log.js?v=70" defer></script>
 ```
 
 This helps browsers load the newest script instead of using a cached copy.
