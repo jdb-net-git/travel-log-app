@@ -527,11 +527,41 @@ Promise.all([
 }).then(function () {
   assert(memoryDescriptions(restore).join("|") === "Original event", "cancelling a restore puts the previous itinerary back, got " + memoryDescriptions(restore).join("|"));
   assert(descriptions(restore).join("|") === "Original event", "cancelling a restore writes the previous itinerary back, got " + descriptions(restore).join("|"));
-  if (failures) {
-    console.error(failures + " failed");
-    process.exit(1);
-  }
-  console.log("all group 1 checks passed");
+
+  var stale = loadApp({
+    storage: seedLocal([entry("a", "Original event")], 1000),
+    idbRecord: {
+      id: "travel-log-entries-v1",
+      entries: [entry("a", "Original event")],
+      tripResources: {},
+      appSettings: { descriptionSearchMethod: "chatgpt" },
+      updatedAt: 1000
+    }
+  });
+  stale.fire("DOMContentLoaded");
+  return stale.waitReady().then(function () {
+    var newer = [entry("b", "Newer event")];
+    stale.storage[stale.storageKey] = JSON.stringify(newer);
+    stale.storage[stale.storageKey + "-meta"] = JSON.stringify({ updatedAt: 9000 });
+    var record = stale.stats().idbRecord;
+    record.entries = newer;
+    record.tripResources = {};
+    record.appSettings = { descriptionSearchMethod: "chatgpt" };
+    record.updatedAt = 9000;
+    return stale.api.flushSaves();
+  }).then(function () {
+    assert(descriptions(stale).join("|") === "Newer event", "opening a place from a stale tab does not replace a newer save, got " + descriptions(stale).join("|"));
+    assert(updatedAt(stale) === 9000, "opening a place from a stale tab does not stamp a new save time");
+    var databaseCopy = (stale.stats().idbRecord.entries || []).map(function (item) { return item.description; });
+    assert(databaseCopy.join("|") === "Newer event", "IndexedDB keeps the newer save when a stale tab opens a place, got " + databaseCopy.join("|"));
+    assert(memoryDescriptions(stale).join("|") === "Original event", "the stale tab keeps its own copy in memory");
+    });
+  }).then(function () {
+    if (failures) {
+      console.error(failures + " failed");
+      process.exit(1);
+    }
+    console.log("all group 1 checks passed");
 }).catch(function (error) {
   console.error(error);
   process.exit(1);
