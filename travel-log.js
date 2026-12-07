@@ -1879,7 +1879,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -2184,8 +2184,11 @@
     return write;
   }
 
+  // A city tap only needs a save that this tab already started. Writing the
+  // tab's memory here would stamp an older itinerary with a new time and
+  // erase a newer save made in another tab.
   function flushSaves() {
-    if (storageReady && storageWritable) saveEntries();
+    if (pendingSave && storageReady && storageWritable) saveEntries();
     return saveQueue;
   }
 
@@ -2723,6 +2726,7 @@
       return JSON.parse(JSON.stringify(tripResources));
     };
     testHost.TRAVEL_LOG_TEST_HOOKS.saveEntries = saveEntries;
+    testHost.TRAVEL_LOG_TEST_HOOKS.flushSaves = flushSaves;
     testHost.TRAVEL_LOG_TEST_HOOKS.render = render;
     testHost.TRAVEL_LOG_TEST_HOOKS.entries = function () { return entries; };
     testHost.TRAVEL_LOG_TEST_HOOKS.setEntries = function (next) { entries = next; };
