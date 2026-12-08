@@ -109,6 +109,25 @@ assert(api.descriptionSearchText({ trip: "Alaska Trip", date: "2027-04-08", time
 });
 assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3 to May 11, 2027")).length === 0, "A date range by itself does not invent events");
 
+var bareDays = [
+  "Spain 2027 Trip",
+  "May 3",
+  "1:50 PM Depart LAX for Madrid",
+  "10:30 PM Arrive Madrid, stay at the Radisson",
+  "Monday, May 6,",
+  "10:00 AM Train to Bilbao",
+  "May 11th",
+  "Fly home"
+].join("\n");
+var bareEvents = api.parseFreeformEvents(api.prepareAiItinerary(bareDays));
+assert(bareEvents.length === 4, "A date on its own line is not saved as an event, got " + bareEvents.length + " " + bareEvents.map(function (event) { return event.description; }).join(" | "));
+assert(bareEvents.every(function (event) { return event.trip === "Spain 2027 Trip"; }), "Bare day headings keep the trip name");
+assert(bareEvents[0].date === "2027-05-03" && bareEvents[0].time === "13:50" && bareEvents[0].location === "LAX", "May 3 still dates the departure, got " + bareEvents[0].date + " " + bareEvents[0].time);
+assert(bareEvents[1].date === "2027-05-03" && bareEvents[1].time === "22:30" && bareEvents[1].description.indexOf("Radisson") !== -1, "The same bare day keeps the arrival");
+assert(bareEvents[2].date === "2027-05-06" && bareEvents[2].time === "10:00" && bareEvents[2].location === "Bilbao", "Monday, May 6, still dates the train, got " + bareEvents[2].date);
+assert(bareEvents[3].date === "2027-05-11" && bareEvents[3].description === "Fly home", "May 11th still dates the flight home");
+assert(bareEvents.every(function (event) { return event.description !== "May 3" && event.description !== "May 6" && event.description !== "May 11th"; }), "Day headings are not stored as descriptions");
+
 var pretty = [
   "Here is a polished itinerary:",
   "",
