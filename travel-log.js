@@ -1110,6 +1110,7 @@
     var parsed = [];
     var trip = "Imported Trip";
     var year = new Date().getFullYear();
+    var lastDate = "";
 
     for (var index = 0; index < lines.length; index += 1) {
       var line = lines[index];
@@ -1117,6 +1118,11 @@
       var exported = parseExportLine(line, trip);
       if (exported) {
         parsed.push(exported);
+        if (exported.date) {
+          lastDate = exported.date;
+          var exportedYear = Number(String(exported.date).slice(0, 4));
+          if (exportedYear) year = exportedYear;
+        }
         continue;
       }
 
@@ -1143,6 +1149,13 @@
         year = explicitYear;
       }
       var date = year + "-" + pad(match[1]) + "-" + pad(match[2]);
+      // "1/1" after "12/31/2027" is the next year. A date a few weeks earlier stays put.
+      if (!match[3]) {
+        var advanced = aiAdvancePastNewYear(date, lastDate);
+        if (advanced !== date) year = Number(advanced.slice(0, 4));
+        date = advanced;
+      }
+      lastDate = date;
       var route = body.match(/^([A-Za-z ]+)\s+(?:-|–|—)\s+([A-Za-z ]+)$/);
       if (route) {
         parsed.push(item(trip, date, "", route[1].trim(), body, ""));
@@ -1223,6 +1236,39 @@
     var dashed = source.match(/\b(\d{1,2})-(\d{1,2})-(\d{2}|\d{4})\b/);
     if (dashed && aiValidDate(dashed[3], dashed[1], dashed[2])) return aiIso(dashed[3], dashed[1], dashed[2]);
     return "";
+  }
+
+  function aiDayOffset(month, day) {
+    var sampleYear = aiValidDate(2024, month, day) ? 2024 : 2023;
+    if (!aiValidDate(sampleYear, month, day)) return 0;
+    var stamp = Date.UTC(sampleYear, Number(month) - 1, Number(day));
+    var start = Date.UTC(sampleYear, 0, 1);
+    return Math.round((stamp - start) / 86400000);
+  }
+
+  // A month and day with no year uses the running year. January after December is the next year.
+  // A date less than half a year earlier, such as May 8 after June 4, stays in the same year.
+  function aiAdvancePastNewYear(date, previousDate) {
+    if (!date || !previousDate || date.slice(0, 4) !== previousDate.slice(0, 4)) return date;
+    var month = Number(date.slice(5, 7));
+    var day = Number(date.slice(8, 10));
+    var previousMonth = Number(previousDate.slice(5, 7));
+    var previousDay = Number(previousDate.slice(8, 10));
+    if (aiDayOffset(previousMonth, previousDay) - aiDayOffset(month, day) < 180) return date;
+    var nextYear = Number(date.slice(0, 4)) + 1;
+    if (!aiValidDate(nextYear, month, day)) return date;
+    return aiIso(nextYear, month, day);
+  }
+
+  function aiDateYearIsInferred(text) {
+    var early = aiFindDate(text, 2001);
+    var late = aiFindDate(text, 2098);
+    return !!(early && late && early.slice(0, 4) !== late.slice(0, 4));
+  }
+
+  function aiRollFoundDate(found, previousDate, source) {
+    if (!found || !aiDateYearIsInferred(source)) return found || "";
+    return aiAdvancePastNewYear(found, previousDate);
   }
 
   function aiClock(text) {
@@ -1438,7 +1484,8 @@
   }
 
   function aiInlineEvent(line, currentDate, yearHint) {
-    var date = aiFindDate(line, yearHint) || currentDate;
+    var found = aiRollFoundDate(aiFindDate(line, yearHint), currentDate, line);
+    var date = found || currentDate;
     if (!date) return null;
     var description = aiStripLeadingWhen(line);
     var title = aiTripTitle(line);
@@ -1479,13 +1526,16 @@
       if (cells) {
         var fromTable = aiEventFromCells(cells, columns, yearHint);
         if (fromTable) {
+          var dateSource = columns && columns.date >= 0 && cells[columns.date] ? cells[columns.date] : cells.join(" ");
+          if (!aiFindDate(dateSource, yearHint)) dateSource = cells.join(" ");
+          fromTable.date = aiRollFoundDate(fromTable.date, date, dateSource);
           output.push(aiExportLine(fromTable));
           date = fromTable.date;
           yearHint = aiExpandYear(fromTable.date.slice(0, 4));
           return;
         }
       }
-      var onlyDate = aiFindDate(line, yearHint);
+      var onlyDate = aiRollFoundDate(aiFindDate(line, yearHint), date, line);
       if (onlyDate && !aiHasActivity(aiStripLeadingWhen(line))) {
         date = onlyDate;
         yearHint = aiExpandYear(onlyDate.slice(0, 4));
@@ -1879,7 +1929,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
