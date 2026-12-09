@@ -129,6 +129,40 @@ assert(prettyEvents[1].date === "2027-05-03" && prettyEvents[1].time === "22:30"
 assert(prettyEvents[2].date === "2027-05-06" && prettyEvents[2].time === "10:00", "The next dated day is a separate event");
 assert(prettyEvents[0].description.indexOf("not booked") !== -1, "Not-booked wording stays in the description");
 
+var newYear = [
+  "Holiday 2027 Trip",
+  "December 31, 2027",
+  "11:00 PM Depart Lisbon",
+  "January 1 at 1:00 AM celebrate in Madrid",
+  "10:00 AM Walking tour of the center",
+  "January 3",
+  "11:00 AM Fly home from Madrid"
+].join("\n");
+var newYearEvents = api.parseFreeformEvents(api.prepareAiItinerary(newYear));
+function eventNamed(events, part) {
+  for (var i = 0; i < events.length; i += 1) {
+    if (events[i].description.indexOf(part) !== -1) return events[i];
+  }
+  return null;
+}
+var departure = eventNamed(newYearEvents, "Depart Lisbon");
+var celebration = eventNamed(newYearEvents, "celebrate");
+var tour = eventNamed(newYearEvents, "Walking tour");
+var flightHome = eventNamed(newYearEvents, "Fly home");
+assert(departure && departure.date === "2027-12-31" && departure.time === "23:00", "December 31 stays in 2027, got " + (departure && departure.date));
+assert(celebration && celebration.date === "2028-01-01" && celebration.time === "01:00" && celebration.location === "Madrid", "January 1 after December 31 is the next year, got " + (celebration && celebration.date));
+assert(tour && tour.date === "2028-01-01" && tour.time === "10:00", "The next event on January 1 stays in 2028, got " + (tour && tour.date));
+assert(flightHome && flightHome.date === "2028-01-03" && flightHome.time === "11:00", "January 3 stays in 2028, got " + (flightHome && flightHome.date));
+
+var explicitJanuary = api.parseFreeformEvents(api.prepareAiItinerary("Holiday 2027 Trip\nDecember 31, 2027\n11:00 PM Depart Lisbon\nJanuary 1, 2027 at 1:00 AM old celebration note"));
+assert(explicitJanuary.length === 2 && explicitJanuary[1].date === "2027-01-01", "An explicit January year stays 2027, got " + (explicitJanuary[1] && explicitJanuary[1].date));
+
+var sameYearDip = api.parseFreeformEvents("Spain 2027 Trip\n6/4 9:15 AM Board train\n5/8 Fly to Seattle");
+assert(sameYearDip.length === 2 && sameYearDip[0].date === "2027-06-04" && sameYearDip[1].date === "2027-05-08", "May 8 after June 4 stays in the same year, got " + sameYearDip.map(function (event) { return event.date; }).join(" "));
+
+var slashNewYear = api.parseFreeformEvents("Holiday 2027\n12/31/2027 11:00 PM Depart Lisbon\n1/1 1:00 AM Celebrate in Madrid\n1/3 11:00 AM Fly home");
+assert(slashNewYear.map(function (event) { return event.date; }).join(" ") === "2027-12-31 2028-01-01 2028-01-03", "Slash dates roll January after December 31 into the next year, got " + slashNewYear.map(function (event) { return event.date; }).join(" "));
+
 var table = [
   "Lisbon 2028 Trip",
   "",
