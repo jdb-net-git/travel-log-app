@@ -269,6 +269,12 @@ assert(inlineBullet.length === 1 && inlineBullet[0].location === "Madrid" && inl
 
 assert(api.importTime("4:45 PM Arrive Bilbao") === "16:45", "time at the start is 16:45");
 assert(api.importTime("1:50 PM LAX") === "13:50", "afternoon time at the start is 13:50");
+assert(api.importTime("Depart at 1:50 p.m.") === "13:50", "afternoon p.m. with periods is 13:50");
+assert(api.importTime("Depart at 1:50 P.M.") === "13:50", "afternoon P.M. with periods is 13:50");
+assert(api.importTime("Depart at 8:10 a.m.") === "08:10", "morning a.m. with periods is 08:10");
+assert(api.importTime("Train at 10:00a.m. from Madrid") === "10:00", "a.m. without a space stays morning");
+assert(api.importTime("Depart LAX (1:50 PM)") === "13:50", "a clock in parentheses is kept");
+assert(api.importTime("Arrive Madrid (10:30 p.m.)") === "22:30", "p.m. in parentheses is evening");
 assert(api.importTime("8:10 AM Fly to Seattle") === "08:10", "morning time at the start is 08:10");
 assert(api.importTime("12:00 AM Board") === "00:00", "midnight at the start is 00:00");
 assert(api.importTime("12 PM lunch") === "12:00", "noon at the start stays 12:00");

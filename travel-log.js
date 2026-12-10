@@ -1243,7 +1243,7 @@
         .replace(/^date\s*:\s*/i, "")
         .replace(/^on\s+/i, "");
       next = next.replace(leadingDate, "");
-      next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b\s*/i, "");
+      next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)(?!\w)\s*/i, "");
       next = next.replace(/^\d{1,2}:\d{2}\b\s*/, "");
       next = next.replace(/^[,:)\]\-–—]+\s*/, "").replace(/^\(\s*/, "");
       if (next === text) break;
@@ -1297,6 +1297,12 @@
     return text.replace(/\s+/g, " ").trim();
   }
 
+  function aiIsMeridiemDot(line, index) {
+    if (line.charAt(index) !== ".") return false;
+    var tail = line.slice(Math.max(0, index - 16), index + 1);
+    return /\d(?::\d{2})?\s*[ap]\.m\.$/i.test(tail) || /\d(?::\d{2})?\s*[ap]m\.$/i.test(tail) || /\d(?::\d{2})?\s*[ap]\.$/i.test(tail);
+  }
+
   function aiSplitSentences(line) {
     var parts = [];
     var start = 0;
@@ -1305,6 +1311,7 @@
       var mark = line.charAt(index);
       if (mark !== "." && mark !== "!") continue;
       if (mark === "." && /\d/.test(line.charAt(index - 1) || "") && /\d/.test(line.charAt(index + 1) || "")) continue;
+      if (mark === "." && aiIsMeridiemDot(line, index)) continue;
       var next = index + 1;
       while (line.charAt(next) === " ") next += 1;
       if (next < line.length && /[A-Z0-9]/.test(line.charAt(next)) && index - start > 8) {
@@ -1617,10 +1624,11 @@
 
   function importTime(text) {
     var source = String(text || "");
-    // A clock may start the line ("4:45 PM Arrive") or use 24-hour form ("13:50 Arrive").
-    var match = source.match(/(?:^|@|\s)(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
-    if (match) return canonicalTime(match[1] + ":" + (match[2] || "00") + " " + match[3]);
-    var h24 = source.match(/(?:^|@|\s)(\d{1,2}):(\d{2})\b(?!\s*(?:AM|PM)\b)/i);
+    // A clock may start the line ("4:45 PM", "1:50 p.m.") or sit in parentheses ("(1:50 PM)").
+    // A 24-hour clock such as "13:50" has no meridiem. Periods in a.m. and p.m. are part of the word.
+    var match = source.match(/(?:^|@|\s|\()(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)(?!\w)/i);
+    if (match) return canonicalTime(match[1] + ":" + (match[2] || "00") + " " + match[3].replace(/\./g, ""));
+    var h24 = source.match(/(?:^|@|\s|\()(\d{1,2}):(\d{2})(?!\s*[ap]\.?m\.?)(?!\w)/i);
     if (!h24) return "";
     return canonicalTime(h24[1] + ":" + h24[2]);
   }
@@ -1879,7 +1887,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
