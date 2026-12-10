@@ -151,6 +151,33 @@ var fenced = [
 var fencedEvents = api.parseFreeformEvents(api.prepareAiItinerary(fenced));
 assert(fencedEvents.length === 1 && fencedEvents[0].trip === "Spain 2027 Trip" && fencedEvents[0].time === "13:50" && fencedEvents[0].location === "LAX", "Bold numbered lines inside a code fence still import");
 
+var dottedClock = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "Depart LAX at 1:50 p.m.",
+  "Arrive Madrid at 10:30 p.m."
+].join("\n");
+var dottedEvents = api.parseFreeformEvents(api.prepareAiItinerary(dottedClock));
+assert(dottedEvents.length === 2, "Clocks written with p.m. import as two events, got " + dottedEvents.length);
+assert(dottedEvents[0].date === "2027-05-03" && dottedEvents[0].time === "13:50" && dottedEvents[0].location === "LAX", "1:50 p.m. is stored as 13:50, got " + dottedEvents[0].time);
+assert(dottedEvents[1].time === "22:30" && dottedEvents[1].location === "Madrid", "10:30 p.m. is stored as 22:30, got " + dottedEvents[1].time);
+assert(dottedEvents[0].description.indexOf("Depart LAX") !== -1, "The departure sentence stays intact");
+
+var parenClock = "Spain 2027 Trip\nMay 3, 2027\nDepart LAX (1:50 PM). Arrive Madrid (10:30 PM).";
+var parenEvents = api.parseFreeformEvents(api.prepareAiItinerary(parenClock));
+assert(parenEvents.length === 2, "Parenthetical clocks become two events, got " + parenEvents.length + " " + parenEvents.map(function (event) { return event.time + " " + event.description; }).join(" | "));
+assert(parenEvents[0].time === "13:50" && parenEvents[0].location === "LAX", "A departure in parentheses keeps 13:50, got " + parenEvents[0].time);
+assert(parenEvents[1].time === "22:30" && parenEvents[1].location === "Madrid", "An arrival in parentheses keeps 22:30, got " + parenEvents[1].time);
+
+var capitalAfter = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "1:50 P.M. Depart LAX for Madrid"
+].join("\n");
+var capitalEvents = api.parseFreeformEvents(api.prepareAiItinerary(capitalAfter));
+assert(capitalEvents.length === 1, "A capital letter after P.M. stays one event, got " + capitalEvents.map(function (event) { return event.description; }).join(" | "));
+assert(capitalEvents[0].time === "13:50" && capitalEvents[0].description.indexOf("Depart LAX") !== -1, "P.M. before a capitalised activity keeps the afternoon time, got " + capitalEvents[0].time + " " + capitalEvents[0].description);
+
 var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. On May 6, 2027 at 10:00 AM take the train to Bilbao.";
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
