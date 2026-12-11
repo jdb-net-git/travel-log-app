@@ -155,6 +155,19 @@ var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. 
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
+var dayFirst = [
+  "Spain 2027 Trip",
+  "3 May 2027, 1:50 PM fly from LAX to Madrid",
+  "6 May 2027, 10:00 AM train to Bilbao"
+].join("\n");
+var dayFirstEvents = api.parseFreeformEvents(api.prepareAiItinerary(dayFirst));
+assert(dayFirstEvents.length === 2, "A day-first date imports each event, got " + dayFirstEvents.length);
+assert(dayFirstEvents[0].trip === "Spain 2027 Trip" && dayFirstEvents[0].date === "2027-05-03" && dayFirstEvents[0].time === "13:50" && dayFirstEvents[0].location === "LAX", "3 May 2027 stays May 3 at 1:50 PM, got " + JSON.stringify(dayFirstEvents[0]));
+assert(dayFirstEvents[1].date === "2027-05-06" && dayFirstEvents[1].time === "10:00" && dayFirstEvents[1].location === "Bilbao", "6 May 2027 stays May 6, got " + JSON.stringify(dayFirstEvents[1]));
+
+var twentieth = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 20, 2027 at 9:00 AM tour in Madrid\n20 May 2027 at 4:00 PM train to Bilbao"));
+assert(twentieth.length === 2 && twentieth[0].date === "2027-05-20" && twentieth[0].time === "09:00" && twentieth[1].date === "2027-05-20" && twentieth[1].time === "16:00", "The 20th stays the 20th in both orders, got " + JSON.stringify(twentieth.map(function (event) { return event.date + " " + event.time; })));
+
 var tipAt = page.indexOf('id="ai-tip"');
 var tripsAt = page.indexOf('class="trips"');
 var searchAt = page.indexOf('class="search"');

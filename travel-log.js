@@ -1203,7 +1203,8 @@
     if (iso && aiValidDate(iso[1], iso[2], iso[3])) return aiIso(iso[1], iso[2], iso[3]);
     var ymd = source.match(/\b(20\d{2})[/.](\d{1,2})[/.](\d{1,2})\b/);
     if (ymd && aiValidDate(ymd[1], ymd[2], ymd[3])) return aiIso(ymd[1], ymd[2], ymd[3]);
-    var named = source.match(new RegExp("\\b(" + month + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2}))?", "i"));
+    // "3 May 2027" contains "May 2027". The day must not be the start of that year, or every such event is stored on the 20th.
+    var named = source.match(new RegExp("\\b(" + month + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2}))?", "i"));
     if (named) {
       var namedYear = named[3] ? aiExpandYear(named[3]) : yearHint;
       var namedMonth = aiMonthNumber(named[1]);
@@ -1879,7 +1880,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
