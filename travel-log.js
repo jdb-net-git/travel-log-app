@@ -1141,6 +1141,15 @@
         var explicitYear = Number(match[3]);
         if (explicitYear < 100) explicitYear += 2000;
         year = explicitYear;
+      } else {
+        // 5-3-2027 and 5.3.2027 keep the year. A short tail such as 5/3-11 stays a day range.
+        var gluedYear = body.match(/^[.\-]((?:19|20)\d{2})\b\s*([\s\S]*)$/);
+        if (gluedYear) {
+          var peeled = String(gluedYear[2] || "").trim();
+          if (!peeled) continue;
+          year = Number(gluedYear[1]);
+          body = peeled;
+        }
       }
       var date = year + "-" + pad(match[1]) + "-" + pad(match[2]);
       var route = body.match(/^([A-Za-z ]+)\s+(?:-|–|—)\s+([A-Za-z ]+)$/);
@@ -1879,7 +1888,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",

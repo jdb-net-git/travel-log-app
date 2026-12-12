@@ -334,6 +334,22 @@ assert(dates(headingYear) === "2027-05-03 LAX | 2027-05-03 Madrid", "a heading y
 var ranged = api.parseFreeformEvents("Madrid Trip\n5/3-11 Madrid");
 assert(ranged.length === 1 && ranged[0].date.indexOf("-05-03") !== -1 && ranged[0].date.indexOf("2011") === -1, "a day range written with a hyphen is not read as a year, got " + dates(ranged));
 
+var dashedYear = api.parseFreeformEvents([
+  "Madrid Trip",
+  "5-3-2027 LAX - Madrid",
+  "Tue 5-4-2027 4:45 PM Arrive Madrid",
+  "5/6 Train to Bilbao"
+].join("\n"));
+assert(dates(dashedYear) === "2027-05-03 LAX | 2027-05-03 Madrid | 2027-05-04 Madrid | 2027-05-06 Bilbao | 2027-05-06 Train", "a dashed year is kept and applies to the next lines, got " + dates(dashedYear));
+assert(dashedYear[0] && dashedYear[0].description === "LAX - Madrid" && dashedYear[2] && dashedYear[2].time === "16:45", "the dashed year is not left in the description and the clock is kept, got " + dashedYear.map(signature).join(" | "));
+
+var dottedYear = api.parseFreeformEvents("Madrid Trip\n5.3.2027 13:50 Fly to Seattle\n6.1 Arrive Madrid");
+assert(dates(dottedYear) === "2027-05-03 Seattle | 2027-06-01 Madrid", "a dotted year is kept and applies to the next line, got " + dates(dottedYear));
+assert(dottedYear[0] && dottedYear[0].time === "13:50" && dottedYear[0].description.indexOf("2027") === -1, "the dotted year is not left in the description, got " + signature(dottedYear[0] || {}));
+
+var laterDashedYear = api.parseFreeformEvents("Holiday 2026 Trip\n12/31 Dinner in Madrid\n5-3-2027 Fly to Seattle");
+assert(dates(laterDashedYear) === "2026-12-31 Madrid | 2027-05-03 Seattle", "a later dashed year replaces the heading year, got " + dates(laterDashedYear));
+
 api.setEntries([
   { id: "a", trip: "Alaska Trip", date: "2027-04-08", time: "", location: "Seattle", description: "Fly to Seattle", notes: "", attachments: [], links: [] },
   { id: "b", trip: "5/3 Spain", date: "2027-05-03", time: "", location: "Madrid", description: "Arrive Madrid", notes: "", attachments: [], links: [] },
