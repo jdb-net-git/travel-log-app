@@ -155,6 +155,40 @@ var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. 
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
+var clockYear = [
+  "Spain 2027 Trip",
+  "May 3, 13:50 — Depart LAX for Madrid",
+  "May 6, 10:00 — Train to Bilbao",
+  "May 3 09:15 Fly to Lisbon",
+  "May 3 00:30 Red-eye departure",
+  "May 4, 10 PM Arrive Madrid",
+  "May 5, 2027, 13:50 Second flight",
+  "May 8, 27, 14:05 Dated with a short year"
+].join("\n");
+var clockEvents = api.parseFreeformEvents(api.prepareAiItinerary(clockYear));
+function clockEvent(description) {
+  for (var i = 0; i < clockEvents.length; i += 1) {
+    if (clockEvents[i].description.indexOf(description) !== -1) return clockEvents[i];
+  }
+  return null;
+}
+var depart = clockEvent("Depart LAX");
+var train = clockEvent("Train to Bilbao");
+var lisbon = clockEvent("Fly to Lisbon");
+var redeye = clockEvent("Red-eye");
+var arrive = clockEvent("Arrive Madrid");
+var second = clockEvent("Second flight");
+var shortYear = clockEvent("short year");
+assert(clockEvents.length === 7, "A clock after a month name still imports every event, got " + clockEvents.length);
+assert(depart && depart.date === "2027-05-03" && depart.time === "13:50" && depart.trip === "Spain 2027 Trip", "13:50 stays on the trip year, got " + (depart && depart.date + " " + depart.time + " " + depart.description));
+assert(train && train.date === "2027-05-06" && train.time === "10:00", "10:00 is not saved as 2010, got " + (train && train.date + " " + train.time));
+assert(lisbon && lisbon.date === "2027-05-03" && lisbon.time === "09:15", "09:15 is not saved as 2009, got " + (lisbon && lisbon.date + " " + lisbon.time));
+assert(redeye && redeye.date === "2027-05-03" && redeye.time === "00:30", "A midnight clock is kept, got " + (redeye && redeye.date + " " + redeye.time));
+assert(arrive && arrive.date === "2027-05-04" && arrive.time === "22:00", "10 PM stays on the trip year, got " + (arrive && arrive.date + " " + arrive.time + " " + arrive.description));
+assert(second && second.date === "2027-05-05" && second.time === "13:50", "An explicit 4-digit year still wins over the clock");
+assert(shortYear && shortYear.date === "2027-05-08" && shortYear.time === "14:05", "A 2-digit year written before the clock is kept");
+assert(depart && depart.description.indexOf("50") !== 0 && train && train.description.indexOf("00") !== 0, "The clock hour is not left behind in the description");
+
 var tipAt = page.indexOf('id="ai-tip"');
 var tripsAt = page.indexOf('class="trips"');
 var searchAt = page.indexOf('class="search"');

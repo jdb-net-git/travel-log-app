@@ -1183,6 +1183,11 @@
     return number < 100 ? number + 2000 : number;
   }
 
+  // 13:50 and 10 PM are clocks. Read as a 2-digit year they become 2013 and 2010.
+  function aiYearNumberPattern() {
+    return "(?:(?:19|20)\\d{2}|(?!\\d{1,2}:)\\d{2}(?!\\s*(?:a\\.?m\\.?|p\\.?m\\.?)(?![A-Za-z])))";
+  }
+
   function aiIso(year, month, day) {
     return aiExpandYear(year) + "-" + pad(Number(month)) + "-" + pad(Number(day));
   }
@@ -1203,24 +1208,24 @@
     if (iso && aiValidDate(iso[1], iso[2], iso[3])) return aiIso(iso[1], iso[2], iso[3]);
     var ymd = source.match(/\b(20\d{2})[/.](\d{1,2})[/.](\d{1,2})\b/);
     if (ymd && aiValidDate(ymd[1], ymd[2], ymd[3])) return aiIso(ymd[1], ymd[2], ymd[3]);
-    var named = source.match(new RegExp("\\b(" + month + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2}))?", "i"));
+    var named = source.match(new RegExp("\\b(" + month + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,)?(?:\\s+(" + aiYearNumberPattern() + "))?", "i"));
     if (named) {
       var namedYear = named[3] ? aiExpandYear(named[3]) : yearHint;
       var namedMonth = aiMonthNumber(named[1]);
       if (namedYear && aiValidDate(namedYear, namedMonth, named[2])) return aiIso(namedYear, namedMonth, named[2]);
     }
-    var dmy = source.match(new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(" + month + ")\\.?(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2}))?", "i"));
+    var dmy = source.match(new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(" + month + ")\\.?(?:,)?(?:\\s+(" + aiYearNumberPattern() + "))?", "i"));
     if (dmy) {
       var dmyYear = dmy[3] ? aiExpandYear(dmy[3]) : yearHint;
       var dmyMonth = aiMonthNumber(dmy[2]);
       if (dmyYear && aiValidDate(dmyYear, dmyMonth, dmy[1])) return aiIso(dmyYear, dmyMonth, dmy[1]);
     }
-    var slash = source.match(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2}|\d{4}))?\b/);
+    var slash = source.match(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{4}|\d{2}(?!:)))?\b/);
     if (slash) {
       var slashYear = slash[3] ? aiExpandYear(slash[3]) : yearHint;
       if (slashYear && aiValidDate(slashYear, slash[1], slash[2])) return aiIso(slashYear, slash[1], slash[2]);
     }
-    var dashed = source.match(/\b(\d{1,2})-(\d{1,2})-(\d{2}|\d{4})\b/);
+    var dashed = source.match(/\b(\d{1,2})-(\d{1,2})-(\d{4}|\d{2}(?!:))\b/);
     if (dashed && aiValidDate(dashed[3], dashed[1], dashed[2])) return aiIso(dashed[3], dashed[1], dashed[2]);
     return "";
   }
@@ -1233,7 +1238,7 @@
 
   function aiStripLeadingWhen(line) {
     var text = String(line || "").trim();
-    var leadingDate = new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}|(?:" + aiMonthPattern() + ")\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|\\s+)(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + aiMonthPattern() + ")\\.?(?:,\\s*|\\s+)?(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}[/\\-.]\\d{1,2}(?:[/\\-.](?:\\d{2}|\\d{4}))?)\\b\\s*", "i");
+    var leadingDate = new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}|(?:" + aiMonthPattern() + ")\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|\\s+)(?:" + aiYearNumberPattern() + ")?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + aiMonthPattern() + ")\\.?(?:,\\s*|\\s+)?(?:" + aiYearNumberPattern() + ")?|\\d{1,2}[/\\-.]\\d{1,2}(?:[/\\-.](?:\\d{4}|\\d{2}(?!:)))?)\\b\\s*", "i");
     var guard = 0;
     while (text && guard < 6) {
       guard += 1;
@@ -1879,7 +1884,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
