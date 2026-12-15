@@ -1619,8 +1619,18 @@
     var source = String(text || "");
     // A clock may start the line ("4:45 PM Arrive") or use 24-hour form ("13:50 Arrive").
     var match = source.match(/(?:^|@|\s)(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
-    if (match) return canonicalTime(match[1] + ":" + (match[2] || "00") + " " + match[3]);
+    // "1:50-4:45 PM" and "1:50 — 4:45 PM" put the meridiem on the later clock only.
+    // The departure is 13:50. A range that crosses noon, such as "11:00-1:00 PM", keeps 11:00.
+    var range = source.match(/(?:^|@|\s)(\d{1,2})(?::(\d{2}))?\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
     var h24 = source.match(/(?:^|@|\s)(\d{1,2}):(\d{2})\b(?!\s*(?:AM|PM)\b)/i);
+    if (range && (!match || range.index <= match.index) && (!h24 || range.index <= h24.index)) {
+      var startHour = Number(range[1]);
+      var endHour = Number(range[3]);
+      if (startHour >= 1 && startHour <= 11 && endHour >= 1 && endHour <= 11 && startHour <= endHour) {
+        return canonicalTime(range[1] + ":" + (range[2] || "00") + " " + range[5]);
+      }
+    }
+    if (match) return canonicalTime(match[1] + ":" + (match[2] || "00") + " " + match[3]);
     if (!h24) return "";
     return canonicalTime(h24[1] + ":" + h24[2]);
   }
@@ -1879,7 +1889,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",

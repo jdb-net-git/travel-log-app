@@ -286,6 +286,16 @@ assert(api.importTime("Board Train @ 10:00") === "10:00", "24-hour time after @ 
 assert(api.importTime("Hotel: Parador (1 night)") === "", "a parenthetical count is not a time");
 assert(api.importTime("Delay 25:30") === "", "hour 25 is not stored");
 assert(api.importTime("Delay 13:60") === "", "minute 60 is not stored");
+assert(api.importTime("1:50-4:45 PM Fly LAX") === "13:50", "a PM range keeps the afternoon departure");
+assert(api.importTime("1:50–4:45 PM Fly LAX") === "13:50", "an en-dash PM range keeps the afternoon departure");
+assert(api.importTime("1:50 — 4:45 PM Fly") === "13:50", "a spaced em-dash PM range keeps the afternoon departure");
+assert(api.importTime("9:00-10:30 PM Show") === "21:00", "an evening range stays evening");
+assert(api.importTime("10:00-11:30 AM Train") === "10:00", "a morning range stays morning");
+assert(api.importTime("11:00-1:00 PM Lunch") === "11:00", "a range that crosses noon keeps the morning hour");
+assert(api.importTime("1:50 PM-4:45 PM Fly") === "13:50", "a range with both meridiems keeps the first clock");
+assert(api.importTime("4:45 PM then 1:50-2:00 PM") === "16:45", "an earlier meridiem stays ahead of a later range");
+assert(api.importTime("13:50-16:45 Fly") === "13:50", "a 24-hour range keeps the first clock");
+assert(api.importTime("9:15 then 1:50-4:45 PM") === "09:15", "an earlier 24-hour clock stays ahead of a later range");
 
 var leading = api.parseFreeformEvents([
   "Spain 2027 Trip",
