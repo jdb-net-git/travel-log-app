@@ -155,6 +155,18 @@ var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. 
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
+var rangedFlight = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "1:50-4:45 PM Fly LAX to Chicago",
+  "May 6, 2027",
+  "10:00-11:30 AM Train to Bilbao"
+].join("\n");
+var rangedEvents = api.parseFreeformEvents(api.prepareAiItinerary(rangedFlight));
+assert(rangedEvents.length === 2, "A departure range imports one event per day, got " + rangedEvents.length);
+assert(rangedEvents[0].date === "2027-05-03" && rangedEvents[0].time === "13:50" && rangedEvents[0].location === "LAX", "1:50-4:45 PM is the afternoon departure, got " + (rangedEvents[0] && rangedEvents[0].time) + " " + (rangedEvents[0] && rangedEvents[0].location));
+assert(rangedEvents[1].date === "2027-05-06" && rangedEvents[1].time === "10:00" && rangedEvents[1].location === "Bilbao", "10:00-11:30 AM stays on the morning train, got " + (rangedEvents[1] && rangedEvents[1].time));
+
 var tipAt = page.indexOf('id="ai-tip"');
 var tripsAt = page.indexOf('class="trips"');
 var searchAt = page.indexOf('class="search"');
