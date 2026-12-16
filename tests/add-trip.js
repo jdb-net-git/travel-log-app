@@ -240,6 +240,20 @@ assert(api.normalizeSettings({ descriptionSearchMethod: "claude", defaultTrip: "
 assert(api.normalizeSettings({ descriptionSearchMethod: "grok" }).defaultTrip === "", "A missing trip default stays blank");
 assert(source.indexOf("rememberTripChoice(event.target.value)") === -1, "Changing the trip list does not save the default");
 
+var secondsReply = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "1:50:00 PM Depart LAX for Madrid",
+  "12:00:00 AM Arrive Madrid",
+  "May 6, 2027",
+  "13:50:00 Train to Bilbao"
+].join("\n");
+var secondsEvents = api.parseFreeformEvents(api.prepareAiItinerary(secondsReply));
+assert(secondsEvents.length === 3, "Clocks with seconds still import each event, got " + secondsEvents.length);
+assert(secondsEvents[0] && secondsEvents[0].date === "2027-05-03" && secondsEvents[0].time === "13:50" && secondsEvents[0].location === "LAX" && secondsEvents[0].description === "Depart LAX for Madrid", "1:50:00 PM is stored as 13:50, got " + JSON.stringify(secondsEvents[0]));
+assert(secondsEvents[1] && secondsEvents[1].date === "2027-05-03" && secondsEvents[1].time === "00:00" && secondsEvents[1].location === "Madrid" && secondsEvents[1].description === "Arrive Madrid", "12:00:00 AM stays midnight, got " + JSON.stringify(secondsEvents[1]));
+assert(secondsEvents[2] && secondsEvents[2].date === "2027-05-06" && secondsEvents[2].time === "13:50" && secondsEvents[2].description === "Train to Bilbao", "24-hour seconds stay on that day, got " + JSON.stringify(secondsEvents[2]));
+
 if (failures) {
   console.error(failures + " failed");
   process.exit(1);
