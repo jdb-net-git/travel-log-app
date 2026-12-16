@@ -1243,8 +1243,8 @@
         .replace(/^date\s*:\s*/i, "")
         .replace(/^on\s+/i, "");
       next = next.replace(leadingDate, "");
-      next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b\s*/i, "");
-      next = next.replace(/^\d{1,2}:\d{2}\b\s*/, "");
+      next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?(?::\d{2})?\s*(?:am|pm)\b\s*/i, "");
+      next = next.replace(/^\d{1,2}:\d{2}(?::\d{2})?\b\s*/, "");
       next = next.replace(/^[,:)\]\-–—]+\s*/, "").replace(/^\(\s*/, "");
       if (next === text) break;
       text = next.trim();
@@ -1617,10 +1617,11 @@
 
   function importTime(text) {
     var source = String(text || "");
-    // A clock may start the line ("4:45 PM Arrive") or use 24-hour form ("13:50 Arrive").
-    var match = source.match(/(?:^|@|\s)(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
+    // A clock may start the line ("4:45 PM Arrive"), include seconds ("1:50:00 PM"),
+    // or use 24-hour form ("13:50" or "13:50:00").
+    var match = source.match(/(?:^|@|\s)(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(AM|PM)\b/i);
     if (match) return canonicalTime(match[1] + ":" + (match[2] || "00") + " " + match[3]);
-    var h24 = source.match(/(?:^|@|\s)(\d{1,2}):(\d{2})\b(?!\s*(?:AM|PM)\b)/i);
+    var h24 = source.match(/(?:^|@|\s)(\d{1,2}):(\d{2})(?::\d{2})?\b(?!\s*(?:AM|PM)\b)/i);
     if (!h24) return "";
     return canonicalTime(h24[1] + ":" + h24[2]);
   }
@@ -1879,7 +1880,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",

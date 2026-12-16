@@ -286,6 +286,12 @@ assert(api.importTime("Board Train @ 10:00") === "10:00", "24-hour time after @ 
 assert(api.importTime("Hotel: Parador (1 night)") === "", "a parenthetical count is not a time");
 assert(api.importTime("Delay 25:30") === "", "hour 25 is not stored");
 assert(api.importTime("Delay 13:60") === "", "minute 60 is not stored");
+assert(api.importTime("1:50:00 PM Depart LAX") === "13:50", "afternoon seconds stay 13:50");
+assert(api.importTime("10:30:00 PM Arrive") === "22:30", "evening seconds stay 22:30");
+assert(api.importTime("8:10:00 AM Fly") === "08:10", "morning seconds stay 08:10");
+assert(api.importTime("12:00:00 AM Board") === "00:00", "midnight seconds stay 00:00");
+assert(api.importTime("12:00:00 PM Lunch") === "12:00", "noon seconds stay 12:00");
+assert(api.importTime("13:50:00 Depart") === "13:50", "24-hour seconds stay 13:50");
 
 var leading = api.parseFreeformEvents([
   "Spain 2027 Trip",
