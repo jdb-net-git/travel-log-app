@@ -109,6 +109,52 @@ assert(api.descriptionSearchText({ trip: "Alaska Trip", date: "2027-04-08", time
 });
 assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3 to May 11, 2027")).length === 0, "A date range by itself does not invent events");
 
+var overnight = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "1:50 PM Depart LAX",
+  "11:20 AM (+1): Arrive Madrid",
+  "Arrive Bilbao 8:05 AM (+1 day)",
+  "Arrive Santiago 9:40 AM +1 day",
+  "Arrive Paris 7:15 AM +1",
+  "Check in at the Radisson",
+  "May 6, 2027",
+  "10:00 AM Train to Bilbao"
+].join("\n");
+var overnightEvents = api.parseFreeformEvents(api.prepareAiItinerary(overnight));
+function overnightAt(description) {
+  for (var i = 0; i < overnightEvents.length; i += 1) {
+    if (overnightEvents[i].description.indexOf(description) !== -1) return overnightEvents[i];
+  }
+  return null;
+}
+var departLax = overnightAt("Depart LAX");
+var arriveMadrid = overnightAt("Arrive Madrid");
+var arriveBilbao = overnightAt("Arrive Bilbao");
+var arriveSantiago = overnightAt("Arrive Santiago");
+var arriveParis = overnightAt("Arrive Paris");
+var hotelCheckIn = overnightAt("Check in");
+var laterTrain = overnightAt("Train to Bilbao");
+assert(departLax && departLax.date === "2027-05-03" && departLax.time === "13:50", "The outbound flight stays on the departure day");
+assert(arriveMadrid && arriveMadrid.date === "2027-05-04" && arriveMadrid.time === "11:20" && arriveMadrid.description === "Arrive Madrid", "An arrival marked (+1) is stored the next day as Arrive Madrid");
+assert(arriveBilbao && arriveBilbao.date === "2027-05-04" && arriveBilbao.time === "08:05", "An arrival marked (+1 day) is stored the next day");
+assert(arriveSantiago && arriveSantiago.date === "2027-05-04" && arriveSantiago.time === "09:40", "An arrival marked +1 day is stored the next day");
+assert(arriveParis && arriveParis.date === "2027-05-04" && arriveParis.time === "07:15", "An arrival clock followed by +1 is stored the next day, not two days later");
+assert(hotelCheckIn && hotelCheckIn.date === "2027-05-04", "A stop after the overnight arrival stays on the arrival day");
+assert(laterTrain && laterTrain.date === "2027-05-06" && laterTrain.time === "10:00", "The next dated day is not shifted by the overnight arrival");
+
+var sameDayMarks = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\nCall the hotel at +1 415 555 0199\nDepart LAX at 1:50 PM UTC+1"));
+assert(sameDayMarks.length === 2 && sameDayMarks[0].date === "2027-05-03" && sameDayMarks[1].date === "2027-05-03" && sameDayMarks[1].time === "13:50", "A phone +1 and a UTC+1 clock stay on the written day");
+
+var writtenMay4 = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 4, 2027 arrive Madrid at 11:20 AM (+1)"));
+assert(writtenMay4.length === 1 && writtenMay4[0].date === "2027-05-04", "A date written on the arrival line is kept when it also says (+1)");
+
+var nextMorning = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\nArrive Madrid the next morning at 11:20 AM"));
+assert(nextMorning.length === 1 && nextMorning[0].date === "2027-05-04" && nextMorning[0].time === "11:20" && nextMorning[0].location === "Madrid", "An arrival the next morning is stored the next day");
+
+var yearRoll = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nDecember 31, 2027\n1:10 AM +1 Arrive home"));
+assert(yearRoll.length === 1 && yearRoll[0].date === "2028-01-01" && yearRoll[0].time === "01:10", "A +1 arrival after December 31 is stored on January 1");
+
 var pretty = [
   "Here is a polished itinerary:",
   "",
