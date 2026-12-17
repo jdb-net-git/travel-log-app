@@ -1245,6 +1245,8 @@
       next = next.replace(leadingDate, "");
       next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b\s*/i, "");
       next = next.replace(/^\d{1,2}:\d{2}\b\s*/, "");
+      next = next.replace(/^\(\s*\+\s*1\s*(?:days?|d)?\s*\)\s*[:\-–—]?\s*/i, "");
+      next = next.replace(/^\+\s*1\s*(?:days?|d)\b\s*[:\-–—]?\s*/i, "");
       next = next.replace(/^[,:)\]\-–—]+\s*/, "").replace(/^\(\s*/, "");
       if (next === text) break;
       text = next.trim();
@@ -1437,6 +1439,23 @@
     return { date: date, time: time, location: location || "Unspecified", description: description, notes: aiField(notes) };
   }
 
+  function aiArrivesNextDay(text) {
+    var source = String(text || "");
+    if (/\(\s*\+\s*1\s*(?:days?|d)?\s*\)/i.test(source)) return true;
+    if (/\+\s*1\s*(?:days?|d)\b/i.test(source)) return true;
+    if (/\b(?:(?:am|pm)\.?\s*\+\s*1|\d{1,2}:\d{2}\s*\+\s*1)\b/i.test(source)) return true;
+    if (/\b(?:the\s+)?(?:next|following)\s+(?:day|morning)\b/i.test(source)) return true;
+    return false;
+  }
+
+  function aiAddDays(iso, days) {
+    var parts = String(iso || "").split("-");
+    if (parts.length < 3) return iso;
+    var stamp = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]) + days));
+    if (isNaN(stamp.getTime())) return iso;
+    return stamp.getUTCFullYear() + "-" + pad(stamp.getUTCMonth() + 1) + "-" + pad(stamp.getUTCDate());
+  }
+
   function aiInlineEvent(line, currentDate, yearHint) {
     var date = aiFindDate(line, yearHint) || currentDate;
     if (!date) return null;
@@ -1459,6 +1478,7 @@
     var yearHint = aiYearHint(lines);
     var trip = "";
     var date = "";
+    var day = "";
     var columns = null;
     var output = [];
     lines.forEach(function (line) {
@@ -1468,7 +1488,10 @@
       if (parseExportLine(line, trip || "Imported Trip")) {
         output.push(line);
         var exportedDate = line.match(/^(20\d{2}-\d{2}-\d{2})/);
-        if (exportedDate) date = exportedDate[1];
+        if (exportedDate) {
+          date = exportedDate[1];
+          day = date;
+        }
         return;
       }
       var cells = aiTableCells(line);
@@ -1481,20 +1504,25 @@
         if (fromTable) {
           output.push(aiExportLine(fromTable));
           date = fromTable.date;
+          day = date;
           yearHint = aiExpandYear(fromTable.date.slice(0, 4));
           return;
         }
       }
-      var onlyDate = aiFindDate(line, yearHint);
-      if (onlyDate && !aiHasActivity(aiStripLeadingWhen(line))) {
-        date = onlyDate;
-        yearHint = aiExpandYear(onlyDate.slice(0, 4));
+      var ownDate = aiFindDate(line, yearHint);
+      if (ownDate && !aiHasActivity(aiStripLeadingWhen(line))) {
+        date = ownDate;
+        day = ownDate;
+        yearHint = aiExpandYear(ownDate.slice(0, 4));
         return;
       }
-      var inline = aiInlineEvent(line, date, yearHint);
+      var inherited = date;
+      if (!ownDate && day && aiArrivesNextDay(line)) inherited = aiAddDays(day, 1);
+      var inline = aiInlineEvent(line, inherited, yearHint);
       if (inline) {
         output.push(aiExportLine(inline));
         date = inline.date;
+        if (ownDate) day = inline.date;
         yearHint = aiExpandYear(inline.date.slice(0, 4));
         return;
       }
@@ -1879,7 +1907,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
