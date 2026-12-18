@@ -155,6 +155,28 @@ var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. 
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
+var morning = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 6, 2027\n- 10:00 a.m. Train to Bilbao"));
+assert(morning.length === 1, "A dotted morning clock stays one event, got " + morning.length);
+assert(morning[0] && morning[0].date === "2027-05-06" && morning[0].time === "10:00" && morning[0].location === "Bilbao", "10:00 a.m. stays on that train");
+assert(morning[0] && morning[0].description.indexOf("Train to Bilbao") !== -1 && morning[0].description.indexOf("a.m.") === -1, "The train description keeps the activity, got " + (morning[0] && morning[0].description));
+
+var customs = api.parseFreeformEvents(api.prepareAiItinerary("Alaska 2027 Trip\nOn April 8, 2027 fly from LAX to Seattle in the U.S. and board the ship."));
+assert(customs.length === 1 && customs[0].date === "2027-04-08", "U.S. does not split the flight into a second event, got " + customs.length);
+assert(customs[0] && customs[0].description.indexOf("U.S.") !== -1 && customs[0].description.indexOf("board the ship") !== -1, "The U.S. sentence stays whole, got " + (customs[0] && customs[0].description));
+
+var petersburg = api.parseFreeformEvents(api.prepareAiItinerary("Baltic 2027 Trip\nOn July 1, 2027 arrive in St. Petersburg and check in at the hotel."));
+assert(petersburg.length === 1 && petersburg[0].date === "2027-07-01", "St. Petersburg stays one event, got " + petersburg.length);
+assert(petersburg[0] && petersburg[0].description.indexOf("St. Petersburg") !== -1, "St. Petersburg stays in the description, got " + (petersburg[0] && petersburg[0].description));
+
+var guide = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nOn May 5, 2027 meet Mr. Garcia at the hotel in Madrid."));
+assert(guide.length === 1 && guide[0].description.indexOf("Mr. Garcia") !== -1 && guide[0].location === "Madrid", "Mr. Garcia stays with the Madrid meeting, got " + (guide[0] && guide[0].description));
+
+var approx = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nOn May 3, 2027 arrive approx. 10:00 PM in Madrid."));
+assert(approx.length === 1 && approx[0].time === "22:00" && approx[0].location === "Madrid" && approx[0].description.indexOf("arrive") !== -1, "approx. keeps the evening arrival on one event, got " + (approx[0] && approx[0].time + " " + approx[0].description));
+
+var sentences = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\nArrive at LAX. Then fly to Madrid at 1:50 PM"));
+assert(sentences.length === 2 && sentences[0].description.indexOf("Arrive at LAX") !== -1 && sentences[1].time === "13:50" && sentences[1].location === "Madrid", "A real sentence break still imports two events");
+
 var tipAt = page.indexOf('id="ai-tip"');
 var tripsAt = page.indexOf('class="trips"');
 var searchAt = page.indexOf('class="search"');
