@@ -1243,7 +1243,7 @@
         .replace(/^date\s*:\s*/i, "")
         .replace(/^on\s+/i, "");
       next = next.replace(leadingDate, "");
-      next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b\s*/i, "");
+      next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:[ap]\.m\.|[ap]m\b)\s*/i, "");
       next = next.replace(/^\d{1,2}:\d{2}\b\s*/, "");
       next = next.replace(/^[,:)\]\-–—]+\s*/, "").replace(/^\(\s*/, "");
       if (next === text) break;
@@ -1297,6 +1297,17 @@
     return text.replace(/\s+/g, " ").trim();
   }
 
+  function aiPeriodIsAbbreviation(line, index) {
+    var word = "";
+    var cursor = index - 1;
+    while (cursor >= 0 && /[A-Za-z]/.test(line.charAt(cursor))) {
+      word = line.charAt(cursor) + word;
+      cursor -= 1;
+    }
+    if (word.length === 1) return true;
+    return /^(?:st|mr|mrs|ms|dr|mt|ft|jr|sr|approx)$/i.test(word);
+  }
+
   function aiSplitSentences(line) {
     var parts = [];
     var start = 0;
@@ -1305,6 +1316,9 @@
       var mark = line.charAt(index);
       if (mark !== "." && mark !== "!") continue;
       if (mark === "." && /\d/.test(line.charAt(index - 1) || "") && /\d/.test(line.charAt(index + 1) || "")) continue;
+      // "10:00 a.m. Train" and "the U.S. and" are not new sentences. A period after
+      // a single letter or a short title is part of the abbreviation.
+      if (mark === "." && aiPeriodIsAbbreviation(line, index)) continue;
       var next = index + 1;
       while (line.charAt(next) === " ") next += 1;
       if (next < line.length && /[A-Z0-9]/.test(line.charAt(next)) && index - start > 8) {
@@ -1879,7 +1893,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
