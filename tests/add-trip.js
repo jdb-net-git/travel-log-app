@@ -155,6 +155,32 @@ var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. 
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
+var spoken = [
+  "Sure! Here's a Spain itinerary you can paste:",
+  "",
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "1:50 PM — Fly from LAX to Madrid",
+  "May 4, 2027",
+  "I have you checking in at the Radisson Collection.",
+  "I've booked a walking tour of Madrid.",
+  "Let me suggest dinner in the old town.",
+  "I have a reservation at the Parador on May 11, 2027.",
+  "May 6, 2027",
+  "10:00 AM — Train to Bilbao",
+  "Let me know if you need any changes."
+].join("\n");
+var spokenEvents = api.parseFreeformEvents(api.prepareAiItinerary(spoken));
+assert(spokenEvents.length === 6, "Spoken itinerary lines stay events, got " + spokenEvents.length + " " + JSON.stringify(spokenEvents.map(function (event) { return event.date + " " + event.description; })));
+assert(spokenEvents[0].date === "2027-05-03" && spokenEvents[0].time === "13:50" && spokenEvents[0].location === "LAX", "Spoken reply keeps the LAX departure");
+assert(spokenEvents.some(function (event) { return event.date === "2027-05-04" && /Radisson Collection/i.test(event.description); }), "Hotel check-in that starts with I have is kept");
+assert(spokenEvents.some(function (event) { return event.date === "2027-05-04" && /walking tour/i.test(event.description); }), "Walking tour that starts with I've booked is kept");
+assert(spokenEvents.some(function (event) { return event.date === "2027-05-04" && /dinner/i.test(event.description); }), "Dinner suggestion that starts with Let me is kept");
+assert(spokenEvents.some(function (event) { return event.date === "2027-05-11" && /Parador/i.test(event.description); }), "A dated I-have line keeps its own date");
+assert(spokenEvents[spokenEvents.length - 1].date === "2027-05-06" && spokenEvents[spokenEvents.length - 1].time === "10:00", "The Bilbao train stays the last event");
+assert(spokenEvents.every(function (event) { return !/let me know|here's a Spain itinerary/i.test(event.description); }), "Preamble and closing remarks are still dropped");
+assert(api.parseFreeformEvents(api.prepareAiItinerary("Here is the plan:\nSpain 2027 Trip\nMay 3, 2027\nFly from LAX to Madrid")).length === 1, "A preamble before the trip is still dropped");
+
 var tipAt = page.indexOf('id="ai-tip"');
 var tripsAt = page.indexOf('class="trips"');
 var searchAt = page.indexOf('class="search"');

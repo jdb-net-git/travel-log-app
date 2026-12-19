@@ -1339,6 +1339,17 @@
     return /:\s*$/.test(line) && !aiFindDate(line, 0) && line.length < 80 && !/\b20\d{2}\b/.test(line);
   }
 
+  function aiIsClosingRemark(line) {
+    return /\b(?:let me know|hope (?:you|this)|enjoy your|feel free|happy travels|safe travels|happy to help|glad to help|have a (?:great|wonderful|nice|good) (?:trip|time)|if you (?:need|want) (?:any|more|anything)|copy and paste|you can paste)\b/i.test(String(line || ""));
+  }
+
+  function aiShouldDropChatter(line, itineraryStarted, yearHint) {
+    if (!aiIsChatter(line)) return false;
+    if (aiFindDate(line, yearHint) || aiClock(line) || parseExportLine(line, "Imported Trip")) return false;
+    if (/:\s*$/.test(line) && line.length < 80 && !/\b20\d{2}\b/.test(line)) return true;
+    return !itineraryStarted || aiIsClosingRemark(line);
+  }
+
   function aiYearHint(lines) {
     var index;
     var title;
@@ -1461,8 +1472,11 @@
     var date = "";
     var columns = null;
     var output = [];
+    var itineraryStarted = false;
     lines.forEach(function (line) {
-      if (aiIsChatter(line) || aiIsTableRule(line)) return;
+      if (aiIsTableRule(line)) return;
+      if (aiShouldDropChatter(line, itineraryStarted, yearHint)) return;
+      itineraryStarted = true;
       var title = aiTripTitle(line);
       if (title && !trip) trip = title;
       if (parseExportLine(line, trip || "Imported Trip")) {
@@ -1879,7 +1893,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
