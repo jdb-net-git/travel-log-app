@@ -1252,6 +1252,31 @@
     return text.trim();
   }
 
+  function aiDateStartsLine(text) {
+    var source = String(text || "");
+    var month = aiMonthPattern();
+    return new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}\\b|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}\\b|(?:" + month + ")\\.?\\s+\\d{1,2}\\b|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + month + ")\\b|\\d{1,2}[/\\-.]\\d{1,2}\\b)", "i").test(source);
+  }
+
+  function aiLeadingDate(line, yearHint) {
+    var text = String(line || "").trim();
+    var guard = 0;
+    while (text && guard < 6) {
+      guard += 1;
+      var next = text
+        .replace(new RegExp("^(?:" + aiWeekdayPattern() + ")\\b\\.?,?\\s*", "i"), "")
+        .replace(/^day\s+\d{1,2}\b\s*/i, "")
+        .replace(/^date\s*:\s*/i, "")
+        .replace(/^on\s+/i, "")
+        .replace(/^[,:)\]\-–—]+\s*/, "")
+        .replace(/^\(\s*/, "");
+      if (next === text) break;
+      text = next.trim();
+    }
+    if (!aiDateStartsLine(text)) return "";
+    return aiFindDate(text, yearHint);
+  }
+
   function aiIsBlankOrRange(rest) {
     var text = String(rest || "").trim();
     if (!text) return true;
@@ -1438,7 +1463,9 @@
   }
 
   function aiInlineEvent(line, currentDate, yearHint) {
-    var date = aiFindDate(line, yearHint) || currentDate;
+    // A day heading stays in force unless this line itself starts with a date.
+    // "stay until May 6" must not move check-in, or the events after it, onto May 6.
+    var date = aiLeadingDate(line, yearHint) || currentDate || aiFindDate(line, yearHint);
     if (!date) return null;
     var description = aiStripLeadingWhen(line);
     var title = aiTripTitle(line);
@@ -1879,7 +1906,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
