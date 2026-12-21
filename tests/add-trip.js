@@ -155,6 +155,32 @@ var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. 
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
+var stayUntil = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "1:50 PM Fly from LAX to Madrid",
+  "Check in at the Radisson, stay until May 6",
+  "Dinner at the hotel",
+  "Walk around the old town",
+  "May 6, 2027",
+  "10:00 AM Train to Bilbao"
+].join("\n");
+var stayUntilEvents = api.parseFreeformEvents(api.prepareAiItinerary(stayUntil));
+assert(stayUntilEvents.length === 5, "A stay-until line does not drop the rest of the day, got " + stayUntilEvents.length);
+assert(stayUntilEvents[1].date === "2027-05-03" && stayUntilEvents[1].description.indexOf("Radisson") !== -1, "Hotel check-in stays on the day heading, got " + stayUntilEvents[1].date);
+assert(stayUntilEvents[2].date === "2027-05-03" && stayUntilEvents[2].description.indexOf("Dinner") !== -1, "Dinner after a stay-until line stays on that day, got " + stayUntilEvents[2].date);
+assert(stayUntilEvents[3].date === "2027-05-03" && stayUntilEvents[3].description.indexOf("Walk") !== -1, "A later event on the same day heading stays on that day, got " + stayUntilEvents[3].date);
+assert(stayUntilEvents[4].date === "2027-05-06" && stayUntilEvents[4].time === "10:00", "The next day heading still starts the following day");
+
+var throughStay = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\nHotel check-in, through May 6\nDinner at the hotel"));
+assert(throughStay.length === 2 && throughStay[0].date === "2027-05-03" && throughStay[1].date === "2027-05-03", "A through-date on check-in does not move dinner to the checkout day");
+
+var leadingNextDay = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\nFly from LAX\nMay 4, 2027 Train to Bilbao at 10:00 AM"));
+assert(leadingNextDay.length === 2 && leadingNextDay[1].date === "2027-05-04" && leadingNextDay[1].time === "10:00", "A line that starts with the next date still changes the day");
+
+var onNextDay = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\nFly from LAX\nOn May 4 take the train to Bilbao at 10:00 AM"));
+assert(onNextDay.length === 2 && onNextDay[1].date === "2027-05-04", "A line that starts with On and a date still changes the day");
+
 var tipAt = page.indexOf('id="ai-tip"');
 var tripsAt = page.indexOf('class="trips"');
 var searchAt = page.indexOf('class="search"');
