@@ -1103,6 +1103,53 @@
     return lines.join("\n");
   }
 
+  function slashPairLooksLikeFraction(month, day, afterText, atLineStart) {
+    var after = String(afterText || "");
+    if (/^[\s-]*(?:days?|hours?|hrs?|mins?|minutes?|miles?|km|kilometers?|meters?|stars?|nights?|price|of)\b/i.test(after)) return true;
+    var left = Number(month);
+    var right = Number(day);
+    if ((right === 5 || right === 10) && left >= 1 && left <= right) {
+      if (/^\s*(?:stars?|hotel|rating|rated|reviews?)\b/i.test(after)) return true;
+      if (!atLineStart && (!after.trim() || /^[\s,.;:!?)]/.test(after))) return true;
+    }
+    return false;
+  }
+
+  function namedDayLooksLikeDistance(dayMatch, source) {
+    if (!dayMatch || dayMatch[3]) return false;
+    var after = String(source || "").slice(dayMatch.index + dayMatch[0].length);
+    return /^\s*(?:km|kilometers?|miles?|meters?|minutes?|mins?|hours?|hrs?)\b/i.test(after);
+  }
+
+  function lineStartsWithSlashFraction(text) {
+    var match = String(text || "").match(/^(\d{1,2})[\/\-](\d{1,2})\b([\s\S]*)$/);
+    if (!match) return false;
+    return slashPairLooksLikeFraction(match[1], match[2], match[3], true);
+  }
+
+  function lineStartsWithNamedDistance(text) {
+    var match = String(text || "").match(new RegExp("^(" + aiMonthPattern() + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b([\\s\\S]*)$", "i"));
+    if (!match) return false;
+    return /^\s*(?:km|kilometers?|miles?|meters?|minutes?|mins?|hours?|hrs?)\b/i.test(match[3] || "");
+  }
+
+  function parseImportBody(parsed, trip, date, body) {
+    var route = body.match(/^([A-Za-z ]+)\s+(?:-|–|—)\s+([A-Za-z ]+)$/);
+    if (route) {
+      parsed.push(item(trip, date, "", route[1].trim(), body, ""));
+      parsed.push(item(trip, date, "", route[2].trim(), body, ""));
+      return;
+    }
+    body.split(/\s+(?:-|–|—)\s+/).map(function (piece) {
+      return piece.trim();
+    }).filter(Boolean).forEach(function (piece) {
+      var found = importLocations(piece);
+      found.forEach(function (location) {
+        parsed.push(item(trip, date, importTime(piece), location, descriptionFromImportPiece(piece), ""));
+      });
+    });
+  }
+
   function parseFreeformEvents(text) {
     var lines = String(text || "").split(/\r?\n/).map(function (line) {
       return normalizeImportLine(line);
@@ -1110,6 +1157,7 @@
     var parsed = [];
     var trip = "Imported Trip";
     var year = new Date().getFullYear();
+    var lastDate = "";
 
     for (var index = 0; index < lines.length; index += 1) {
       var line = lines[index];
@@ -1117,10 +1165,14 @@
       var exported = parseExportLine(line, trip);
       if (exported) {
         parsed.push(exported);
+        lastDate = exported.date;
         continue;
       }
 
       var match = line.match(/^(?:(?:mon|monday|tue|tues|tuesday|wed|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday)\.?,?\s+)?(\d{1,2})[\/\-.](\d{1,2})(?:\/((?:19|20)\d{2}|\d{2}))?\b\s*(.*)$/i);
+      if (match && !match[3] && /[\/\-]/.test(match[0]) && slashPairLooksLikeFraction(match[1], match[2], match[4], true)) {
+        match = null;
+      }
       var nextLine = nextImportLine(lines, index);
       if (match && parseExportLine(nextLine, trip) && dateLineIsTripTitle(line, match)) {
         var titled = tripHeadingFromLine(line, trip, year);
@@ -1129,6 +1181,10 @@
         continue;
       }
       if (!match) {
+        if (lastDate && lineStartsWithSlashFraction(line)) {
+          parseImportBody(parsed, trip, lastDate, line);
+          continue;
+        }
         var heading = tripHeadingFromLine(line, trip, year);
         trip = heading.trip;
         year = heading.year;
@@ -1136,28 +1192,15 @@
       }
 
       var body = String(match[4] || "").trim();
-      if (!body) continue;
       if (match[3]) {
         var explicitYear = Number(match[3]);
         if (explicitYear < 100) explicitYear += 2000;
         year = explicitYear;
       }
       var date = year + "-" + pad(match[1]) + "-" + pad(match[2]);
-      var route = body.match(/^([A-Za-z ]+)\s+(?:-|–|—)\s+([A-Za-z ]+)$/);
-      if (route) {
-        parsed.push(item(trip, date, "", route[1].trim(), body, ""));
-        parsed.push(item(trip, date, "", route[2].trim(), body, ""));
-        continue;
-      }
-
-      body.split(/\s+(?:-|–|—)\s+/).map(function (piece) {
-        return piece.trim();
-      }).filter(Boolean).forEach(function (piece) {
-        var found = importLocations(piece);
-        found.forEach(function (location) {
-          parsed.push(item(trip, date, importTime(piece), location, descriptionFromImportPiece(piece), ""));
-        });
-      });
+      lastDate = date;
+      if (!body) continue;
+      parseImportBody(parsed, trip, date, body);
     }
 
     return parsed;
@@ -1204,7 +1247,7 @@
     var ymd = source.match(/\b(20\d{2})[/.](\d{1,2})[/.](\d{1,2})\b/);
     if (ymd && aiValidDate(ymd[1], ymd[2], ymd[3])) return aiIso(ymd[1], ymd[2], ymd[3]);
     var named = source.match(new RegExp("\\b(" + month + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2}))?", "i"));
-    if (named) {
+    if (named && !namedDayLooksLikeDistance(named, source)) {
       var namedYear = named[3] ? aiExpandYear(named[3]) : yearHint;
       var namedMonth = aiMonthNumber(named[1]);
       if (namedYear && aiValidDate(namedYear, namedMonth, named[2])) return aiIso(namedYear, namedMonth, named[2]);
@@ -1215,10 +1258,24 @@
       var dmyMonth = aiMonthNumber(dmy[2]);
       if (dmyYear && aiValidDate(dmyYear, dmyMonth, dmy[1])) return aiIso(dmyYear, dmyMonth, dmy[1]);
     }
-    var slash = source.match(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2}|\d{4}))?\b/);
-    if (slash) {
+    var slashText = source;
+    var slashOffset = 0;
+    while (slashText) {
+      var slash = slashText.match(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2}|\d{4}))?\b/);
+      if (!slash) break;
+      var slashRaw = slash[0];
+      var slashIndex = slash.index;
+      var slashAfter = slashText.slice(slashIndex + slashRaw.length);
+      var slashBefore = source.slice(0, slashOffset + slashIndex);
+      var slashAtStart = !slashBefore.replace(/^\s+/, "");
+      if (slashRaw.indexOf("/") !== -1 && !slash[3] && slashPairLooksLikeFraction(slash[1], slash[2], slashAfter, slashAtStart)) {
+        slashOffset += slashIndex + slashRaw.length;
+        slashText = slashText.slice(slashIndex + slashRaw.length);
+        continue;
+      }
       var slashYear = slash[3] ? aiExpandYear(slash[3]) : yearHint;
       if (slashYear && aiValidDate(slashYear, slash[1], slash[2])) return aiIso(slashYear, slash[1], slash[2]);
+      break;
     }
     var dashed = source.match(/\b(\d{1,2})-(\d{1,2})-(\d{2}|\d{4})\b/);
     if (dashed && aiValidDate(dashed[3], dashed[1], dashed[2])) return aiIso(dashed[3], dashed[1], dashed[2]);
@@ -1242,7 +1299,7 @@
         .replace(/^day\s+\d{1,2}\b\s*/i, "")
         .replace(/^date\s*:\s*/i, "")
         .replace(/^on\s+/i, "");
-      next = next.replace(leadingDate, "");
+      if (!lineStartsWithSlashFraction(next) && !lineStartsWithNamedDistance(next)) next = next.replace(leadingDate, "");
       next = next.replace(/^(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b\s*/i, "");
       next = next.replace(/^\d{1,2}:\d{2}\b\s*/, "");
       next = next.replace(/^[,:)\]\-–—]+\s*/, "").replace(/^\(\s*/, "");
@@ -1879,7 +1936,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",

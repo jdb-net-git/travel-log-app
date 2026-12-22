@@ -334,6 +334,13 @@ assert(dates(headingYear) === "2027-05-03 LAX | 2027-05-03 Madrid", "a heading y
 var ranged = api.parseFreeformEvents("Madrid Trip\n5/3-11 Madrid");
 assert(ranged.length === 1 && ranged[0].date.indexOf("-05-03") !== -1 && ranged[0].date.indexOf("2011") === -1, "a day range written with a hyphen is not read as a year, got " + dates(ranged));
 
+var fractionImport = api.parseFreeformEvents("Spain 2027 Trip\n5/3 Arrive Madrid\n1/2 day tour of the old town\n5/3 Dinner in Madrid");
+assert(fractionImport.length === 3, "a half-day line stays an event, got " + fractionImport.length);
+assert(fractionImport[1].date === "2027-05-03" && fractionImport[1].description.indexOf("1/2 day tour") !== -1, "a 1/2 day tour keeps the previous date and the fraction, got " + fractionImport[1].date + " " + fractionImport[1].description);
+assert(fractionImport[2].date === "2027-05-03", "the following dated line is unchanged");
+var ratingImport = api.parseFreeformEvents("Spain 2027 Trip\n5/3 Arrive Madrid\n4/5 star hotel");
+assert(ratingImport.length === 2 && ratingImport[1].date === "2027-05-03" && ratingImport[1].description.indexOf("4/5 star hotel") !== -1, "a 4/5 star line keeps the previous date, got " + (ratingImport[1] ? ratingImport[1].date + " " + ratingImport[1].description : "missing"));
+
 api.setEntries([
   { id: "a", trip: "Alaska Trip", date: "2027-04-08", time: "", location: "Seattle", description: "Fly to Seattle", notes: "", attachments: [], links: [] },
   { id: "b", trip: "5/3 Spain", date: "2027-05-03", time: "", location: "Madrid", description: "Arrive Madrid", notes: "", attachments: [], links: [] },
