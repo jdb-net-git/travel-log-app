@@ -129,6 +129,39 @@ assert(prettyEvents[1].date === "2027-05-03" && prettyEvents[1].time === "22:30"
 assert(prettyEvents[2].date === "2027-05-06" && prettyEvents[2].time === "10:00", "The next dated day is a separate event");
 assert(prettyEvents[0].description.indexOf("not booked") !== -1, "Not-booked wording stays in the description");
 
+var fractionDay = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "- Arrive Madrid",
+  "- Take a 1/2 day tour of the old town",
+  "- Dinner at 8:00 PM",
+  "May 6, 2027",
+  "- Train to Bilbao at 10:00 AM"
+].join("\n");
+var fractionEvents = api.parseFreeformEvents(api.prepareAiItinerary(fractionDay));
+assert(fractionEvents.length === 4, "A half-day tour does not add or drop events");
+assert(fractionEvents[0].date === "2027-05-03" && fractionEvents[0].location === "Madrid", "Arrival stays on the day heading");
+assert(fractionEvents[1].date === "2027-05-03" && fractionEvents[1].description.indexOf("1/2 day tour") !== -1, "A 1/2 day tour stays on the day heading");
+assert(fractionEvents[2].date === "2027-05-03" && fractionEvents[2].time === "20:00", "Dinner keeps the day heading after a half-day tour");
+assert(fractionEvents[3].date === "2027-05-06" && fractionEvents[3].time === "10:00", "The following day heading is unchanged");
+
+var ratingDay = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "- Stay at the 4/5 star Radisson",
+  "- Dinner in Madrid"
+].join("\n");
+var ratingEvents = api.parseFreeformEvents(api.prepareAiItinerary(ratingDay));
+assert(ratingEvents.length === 2 && ratingEvents[0].date === "2027-05-03" && ratingEvents[1].date === "2027-05-03", "A 4/5 star rating stays on the day heading");
+assert(ratingEvents[0].description.indexOf("4/5") !== -1, "The slash rating stays in the description");
+
+var walkDay = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\n- March 2 km along the river\n- Dinner in Madrid"));
+assert(walkDay.length === 2 && walkDay[0].date === "2027-05-03" && walkDay[1].date === "2027-05-03", "A walking distance does not become March 2");
+assert(walkDay[0].description.indexOf("March 2 km") !== -1, "The walking distance stays in the description");
+
+var slashDate = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\n5/3/2027\n- Fly to Madrid from LAX\n5/4\n- Train to Bilbao"));
+assert(slashDate.length === 2 && slashDate[0].date === "2027-05-03" && slashDate[1].date === "2027-05-04", "Real slash dates still import");
+
 var table = [
   "Lisbon 2028 Trip",
   "",
