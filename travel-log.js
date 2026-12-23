@@ -1203,13 +1203,13 @@
     if (iso && aiValidDate(iso[1], iso[2], iso[3])) return aiIso(iso[1], iso[2], iso[3]);
     var ymd = source.match(/\b(20\d{2})[/.](\d{1,2})[/.](\d{1,2})\b/);
     if (ymd && aiValidDate(ymd[1], ymd[2], ymd[3])) return aiIso(ymd[1], ymd[2], ymd[3]);
-    var named = source.match(new RegExp("\\b(" + month + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2}))?", "i"));
+    var named = source.match(new RegExp("\\b(" + month + ")\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)(?!:)(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2})(?!:))?", "i"));
     if (named) {
       var namedYear = named[3] ? aiExpandYear(named[3]) : yearHint;
       var namedMonth = aiMonthNumber(named[1]);
       if (namedYear && aiValidDate(namedYear, namedMonth, named[2])) return aiIso(namedYear, namedMonth, named[2]);
     }
-    var dmy = source.match(new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(" + month + ")\\.?(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2}))?", "i"));
+    var dmy = source.match(new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(" + month + ")\\.?(?:,)?(?:\\s+((?:19|20)\\d{2}|\\d{2})(?!:))?", "i"));
     if (dmy) {
       var dmyYear = dmy[3] ? aiExpandYear(dmy[3]) : yearHint;
       var dmyMonth = aiMonthNumber(dmy[2]);
@@ -1233,7 +1233,7 @@
 
   function aiStripLeadingWhen(line) {
     var text = String(line || "").trim();
-    var leadingDate = new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}|(?:" + aiMonthPattern() + ")\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|\\s+)(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + aiMonthPattern() + ")\\.?(?:,\\s*|\\s+)?(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}[/\\-.]\\d{1,2}(?:[/\\-.](?:\\d{2}|\\d{4}))?)\\b\\s*", "i");
+    var leadingDate = new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}|(?:" + aiMonthPattern() + ")\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?!\\d)(?!:)(?:,\\s*|\\s+)(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + aiMonthPattern() + ")\\.?(?:,\\s*|\\s+)?(?:(?:(?:19|20)\\d{2}|\\d{2})(?!:))?|\\d{1,2}[/\\-.]\\d{1,2}(?:[/\\-.](?:\\d{2}|\\d{4}))?)\\b\\s*", "i");
     var guard = 0;
     while (text && guard < 6) {
       guard += 1;

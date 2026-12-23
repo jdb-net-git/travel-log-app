@@ -240,6 +240,23 @@ assert(api.normalizeSettings({ descriptionSearchMethod: "claude", defaultTrip: "
 assert(api.normalizeSettings({ descriptionSearchMethod: "grok" }).defaultTrip === "", "A missing trip default stays blank");
 assert(source.indexOf("rememberTripChoice(event.target.value)") === -1, "Changing the trip list does not save the default");
 
+var clockDay = [
+  "Spain 2027 Trip",
+  "3 May 1:50 PM fly from LAX to Madrid",
+  "Arrive Madrid",
+  "Check in Radisson",
+  "6 May 10:00 AM train to Bilbao"
+].join("\n");
+var clockDayEvents = api.parseFreeformEvents(api.prepareAiItinerary(clockDay));
+assert(clockDayEvents.length === 4, "A day-first line with a clock still imports each event, got " + clockDayEvents.length);
+assert(clockDayEvents[0].date === "2027-05-03" && clockDayEvents[0].time === "13:50" && clockDayEvents[0].location === "LAX", "3 May 1:50 PM stays on May 3, got " + (clockDayEvents[0] && clockDayEvents[0].date));
+assert(clockDayEvents[1].date === "2027-05-03" && clockDayEvents[2].date === "2027-05-03", "Later stops stay on May 3 until the next dated line");
+assert(clockDayEvents[3].date === "2027-05-06" && clockDayEvents[3].time === "10:00", "6 May 10:00 AM stays on May 6, got " + (clockDayEvents[3] && clockDayEvents[3].date + " " + clockDayEvents[3].time));
+assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\n1:50 PM fly from LAX"))[0].date === "2027-05-03", "A month-day heading still keeps the written day");
+assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3 1:50 PM fly from LAX"))[0].date === "2027-05-03", "A month-day clock with a space still keeps the written day");
+assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027 1:50 PM fly from LAX"))[0].time === "13:50", "A full month-day-year clock still keeps the afternoon time");
+assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\n6 May train to Bilbao"))[0].date === "2027-05-06", "A day-first date without a clock still keeps the written day");
+
 if (failures) {
   console.error(failures + " failed");
   process.exit(1);
