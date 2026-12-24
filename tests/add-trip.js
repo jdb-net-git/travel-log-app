@@ -155,6 +155,36 @@ var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. 
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
+var ofDates = [
+  "Spain 2027 Trip",
+  "May 3, 2027",
+  "1:50 PM Fly from LAX to Madrid",
+  "Arrive Madrid",
+  "4th of May",
+  "10:00 AM Train to Bilbao",
+  "Dinner in Bilbao",
+  "the 6th of May, 2027",
+  "Fly home"
+].join("\n");
+var ofEvents = api.parseFreeformEvents(api.prepareAiItinerary(ofDates));
+assert(ofEvents.length === 5, "A day written as 4th of May is not saved as its own event, got " + ofEvents.length + " " + ofEvents.map(function (event) { return event.date + " " + event.description; }).join(" | "));
+assert(ofEvents[0].date === "2027-05-03" && ofEvents[0].time === "13:50" && ofEvents[0].location === "LAX", "The May 3 departure stays on May 3");
+assert(ofEvents[1].date === "2027-05-03" && ofEvents[1].description.indexOf("Arrive Madrid") !== -1, "Arrival stays on May 3");
+assert(ofEvents[2].date === "2027-05-04" && ofEvents[2].time === "10:00" && ofEvents[2].location === "Bilbao", "4th of May dates the Bilbao train, got " + (ofEvents[2] && ofEvents[2].date + " " + ofEvents[2].time));
+assert(ofEvents[3].date === "2027-05-04" && ofEvents[3].description.indexOf("Dinner") !== -1, "Dinner after 4th of May stays on May 4, got " + (ofEvents[3] && ofEvents[3].date));
+assert(ofEvents[4].date === "2027-05-06" && ofEvents[4].description.indexOf("Fly home") !== -1, "the 6th of May, 2027 dates the flight home, got " + (ofEvents[4] && ofEvents[4].date));
+assert(ofEvents.every(function (event) { return event.description !== "4th of May" && event.description.indexOf("6th of May") === -1; }), "Of-date headings are not stored as descriptions");
+
+var ofComma = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\n3rd of May, 2027\n1:50 PM Fly from LAX to Madrid\nArrive Madrid"));
+assert(ofComma.length === 2 && ofComma[0].date === "2027-05-03" && ofComma[0].time === "13:50" && ofComma[1].date === "2027-05-03", "3rd of May, 2027 imports both events on May 3, got " + JSON.stringify(ofComma.map(function (event) { return event.date + " " + event.description; })));
+
+var mayTheFourth = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\nFly in\nMay the 4th\nTrain to Bilbao"));
+assert(mayTheFourth.length === 2 && mayTheFourth[1].date === "2027-05-04" && mayTheFourth[1].location === "Bilbao", "May the 4th dates the following train, got " + JSON.stringify(mayTheFourth.map(function (event) { return event.date + " " + event.description; })));
+assert(mayTheFourth[1].description.indexOf("May the 4th") === -1, "May the 4th is a day heading, not an event");
+
+var fourthMay = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\nFly in\n4th May\nTrain to Bilbao"));
+assert(fourthMay.length === 2 && fourthMay[1].date === "2027-05-04", "4th May still dates the following train");
+
 var tipAt = page.indexOf('id="ai-tip"');
 var tripsAt = page.indexOf('class="trips"');
 var searchAt = page.indexOf('class="search"');
