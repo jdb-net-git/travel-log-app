@@ -377,6 +377,27 @@ var failedWithLocal = loadApp({
 
 var failedEmpty = loadApp({ failOpen: true });
 
+var corruptTripsStore = seedLocal([entry("keep", "Keep this trip")], 1000);
+corruptTripsStore["travel-log-entries-v1-trips"] = "{not json";
+var corruptTrips = loadApp({
+  storage: corruptTripsStore,
+  idbRecord: null
+});
+
+var corruptSettingsStore = seedLocal([entry("keep-settings", "Keep settings trip")], 1000);
+corruptSettingsStore["travel-log-entries-v1-settings"] = "{bad";
+var corruptSettings = loadApp({
+  storage: corruptSettingsStore,
+  idbRecord: null
+});
+
+var corruptTripsFailedIdbStore = seedLocal([entry("keep-idb", "Keep after failed read")], 1000);
+corruptTripsFailedIdbStore["travel-log-entries-v1-trips"] = "{not json";
+var corruptTripsFailedIdb = loadApp({
+  failReads: true,
+  storage: corruptTripsFailedIdbStore
+});
+
 var redraw = loadApp({
   storage: seedLocal([entry("a", "Fly to Seattle")], 1000),
   idbRecord: {
@@ -434,6 +455,9 @@ failedWithLocal.fire("DOMContentLoaded");
 failedWithLocal.click("import-file-add");
 
 failedEmpty.fire("DOMContentLoaded");
+corruptTrips.fire("DOMContentLoaded");
+corruptSettings.fire("DOMContentLoaded");
+corruptTripsFailedIdb.fire("DOMContentLoaded");
 redraw.fire("DOMContentLoaded");
 overlap.fire("DOMContentLoaded");
 quota.fire("DOMContentLoaded");
@@ -443,6 +467,9 @@ Promise.all([
   queued.waitReady(),
   failedWithLocal.waitReady(),
   failedEmpty.waitReady(),
+  corruptTrips.waitReady(),
+  corruptSettings.waitReady(),
+  corruptTripsFailedIdb.waitReady(),
   redraw.waitReady(),
   overlap.waitReady(),
   quota.waitReady(),
@@ -459,6 +486,12 @@ Promise.all([
 
   assert(!failedEmpty.storage[failedEmpty.storageKey], "a failed load with no local copy does not write the sample itinerary");
   assert(failedEmpty.api.entries().length === 0, "a failed load with no local copy shows an empty list, got " + failedEmpty.api.entries().length);
+
+  assert(descriptions(corruptTrips).join("|") === "Keep this trip", "a corrupt trips copy does not replace saved events, got " + descriptions(corruptTrips).join("|"));
+  assert(memoryDescriptions(corruptTrips).join("|") === "Keep this trip", "a corrupt trips copy still shows the saved event, got " + memoryDescriptions(corruptTrips).join("|"));
+  assert(descriptions(corruptSettings).join("|") === "Keep settings trip", "a corrupt settings copy does not replace saved events, got " + descriptions(corruptSettings).join("|"));
+  assert(memoryDescriptions(corruptTripsFailedIdb).join("|") === "Keep after failed read", "a corrupt trips copy still loads when the database read fails, got " + memoryDescriptions(corruptTripsFailedIdb).join("|"));
+  assert(descriptions(corruptTripsFailedIdb).join("|") === "Keep after failed read", "a failed database read does not rewrite trips after a corrupt trips copy");
 
   var beforeRedraw = updatedAt(redraw);
   redraw.api.render();

@@ -1879,7 +1879,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -2194,21 +2194,28 @@
     return state.entries;
   }
 
+  function readLocalJson(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      return JSON.parse(raw);
+    } catch (error) {
+      return fallback;
+    }
+  }
+
   function loadLocalState() {
     try {
       var raw = localStorage.getItem(storageKey);
       if (!raw) return { entries: null, tripResources: {}, appSettings: defaultSettings(), updatedAt: 0 };
-      var meta = {};
-      try {
-        meta = JSON.parse(localStorage.getItem(storageMetaKey) || "{}");
-      } catch (error) {
-        meta = {};
-      }
+      // A damaged trips or settings copy must not hide a readable itinerary.
+      // The first save would otherwise replace those trips with the sample list.
+      var meta = readLocalJson(storageMetaKey, {});
       return {
         entries: normalizeEntries(JSON.parse(raw)),
-        tripResources: normalizeTripResources(JSON.parse(localStorage.getItem(storageKey + "-trips") || "{}")),
-        appSettings: normalizeSettings(JSON.parse(localStorage.getItem(storageKey + "-settings") || "{}")),
-        updatedAt: Number(meta.updatedAt || 0)
+        tripResources: normalizeTripResources(readLocalJson(storageKey + "-trips", {})),
+        appSettings: normalizeSettings(readLocalJson(storageKey + "-settings", defaultSettings())),
+        updatedAt: Number(meta && meta.updatedAt || 0)
       };
     } catch (error) {
       return { entries: null, tripResources: {}, appSettings: defaultSettings(), updatedAt: 0 };
