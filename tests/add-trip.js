@@ -109,6 +109,23 @@ assert(api.descriptionSearchText({ trip: "Alaska Trip", date: "2027-04-08", time
 });
 assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3 to May 11, 2027")).length === 0, "A date range by itself does not invent events");
 
+var colonHeading = [
+  "Spain 2027 Trip",
+  "May 3:",
+  "1:50 PM Fly from LAX to Madrid",
+  "Arrive Madrid",
+  "Monday, May 6:",
+  "10:00 AM Train to Bilbao"
+].join("\n");
+var colonEvents = api.parseFreeformEvents(api.prepareAiItinerary(colonHeading));
+assert(colonEvents.length === 3, "A day heading that ends with a colon still dates the following events, got " + colonEvents.length);
+assert(colonEvents[0] && colonEvents[0].date === "2027-05-03" && colonEvents[0].time === "13:50" && colonEvents[0].location === "LAX", "Colon heading keeps the departure on May 3");
+assert(colonEvents[1] && colonEvents[1].date === "2027-05-03" && colonEvents[1].location === "Madrid", "Colon heading keeps the arrival on May 3");
+assert(colonEvents[2] && colonEvents[2].date === "2027-05-06" && colonEvents[2].time === "10:00", "Weekday colon heading keeps the train on May 6");
+assert(colonEvents.every(function (event) { return event.description.indexOf("May ") !== 0; }), "A colon day heading is not saved as its own event");
+assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nFlights:\nMay 3, 2027 Fly from LAX to Madrid")).length === 1, "A section label that ends with a colon is still dropped");
+assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3rd:\nFly from LAX to Madrid"))[0].description === "Fly from LAX to Madrid", "An ordinal colon heading is stripped from the event");
+
 var pretty = [
   "Here is a polished itinerary:",
   "",
