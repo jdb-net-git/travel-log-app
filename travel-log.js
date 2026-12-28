@@ -1233,7 +1233,7 @@
 
   function aiStripLeadingWhen(line) {
     var text = String(line || "").trim();
-    var leadingDate = new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}|(?:" + aiMonthPattern() + ")\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|\\s+)(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + aiMonthPattern() + ")\\.?(?:,\\s*|\\s+)?(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}[/\\-.]\\d{1,2}(?:[/\\-.](?:\\d{2}|\\d{4}))?)\\b\\s*", "i");
+    var leadingDate = new RegExp("^(?:20\\d{2}-\\d{1,2}-\\d{1,2}|20\\d{2}[/.]\\d{1,2}[/.]\\d{1,2}|(?:" + aiMonthPattern() + ")\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|:\\s*|\\s+)(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + aiMonthPattern() + ")\\.?(?:,\\s*|\\s+)?(?:(?:19|20)\\d{2}|\\d{2})?|\\d{1,2}[/\\-.]\\d{1,2}(?:[/\\-.](?:\\d{2}|\\d{4}))?)(?::)?(?:\\b|$)\\s*", "i");
     var guard = 0;
     while (text && guard < 6) {
       guard += 1;
@@ -1334,9 +1334,9 @@
     return lines;
   }
 
-  function aiIsChatter(line) {
+  function aiIsChatter(line, yearHint) {
     if (/^(here(?:'s| is)|sure|certainly|absolutely|of course|below is|i(?:'ve| have| can)|glad to|happy to|let me|this itinerary|copy and paste|you can paste)\b/i.test(line)) return true;
-    return /:\s*$/.test(line) && !aiFindDate(line, 0) && line.length < 80 && !/\b20\d{2}\b/.test(line);
+    return /:\s*$/.test(line) && !aiFindDate(line, yearHint) && line.length < 80 && !/\b20\d{2}\b/.test(line);
   }
 
   function aiYearHint(lines) {
@@ -1462,7 +1462,7 @@
     var columns = null;
     var output = [];
     lines.forEach(function (line) {
-      if (aiIsChatter(line) || aiIsTableRule(line)) return;
+      if (aiIsChatter(line, yearHint) || aiIsTableRule(line)) return;
       var title = aiTripTitle(line);
       if (title && !trip) trip = title;
       if (parseExportLine(line, trip || "Imported Trip")) {
@@ -1879,7 +1879,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
