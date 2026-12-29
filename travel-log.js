@@ -1546,13 +1546,46 @@
     );
   }
 
+  function canonicalExportFieldName(name) {
+    var key = String(name || "").toLowerCase();
+    if (key === "time" || key === "hour" || key === "hours") return "Time";
+    if (key === "location" || key === "city" || key === "place" || key === "where") return "Location";
+    if (key === "description" || key === "activity" || key === "plan" || key === "detail" || key === "event" || key === "what") return "Description";
+    if (key === "note" || key === "notes") return "Notes";
+    return "";
+  }
+
   function parseExportFields(value) {
     var fields = {};
+    var unlabeled = [];
+    var labeledCount = 0;
     value.split(/\s+\|\s+/).forEach(function (part) {
       var fieldMatch = part.match(/^([A-Za-z]+):\s*(.*)$/);
-      if (!fieldMatch) return;
-      fields[fieldMatch[1]] = importValue(fieldMatch[2]);
+      var canonical = fieldMatch ? canonicalExportFieldName(fieldMatch[1]) : "";
+      if (canonical) {
+        fields[canonical] = importValue(fieldMatch[2]);
+        labeledCount += 1;
+        return;
+      }
+      if (part) unlabeled.push(importValue(part));
     });
+    // Fully unlabeled rows stay unlabeled so table import can still read them.
+    // A mixed line such as "Location: LAX | Fly to Madrid" used to drop the
+    // unlabeled activity and save the placeholder "Imported event".
+    if (!labeledCount) return fields;
+    if (!fields.Location && !fields.Description && unlabeled.length) {
+      fields.Location = unlabeled.shift();
+    }
+    if (!fields.Description && unlabeled.length) {
+      fields.Description = unlabeled.join(" | ");
+      unlabeled = [];
+    }
+    if (!fields.Location && unlabeled.length) {
+      fields.Location = unlabeled.shift();
+    }
+    if (!fields.Notes && unlabeled.length) {
+      fields.Notes = unlabeled.join(" | ");
+    }
     return fields;
   }
 
@@ -1879,7 +1912,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",

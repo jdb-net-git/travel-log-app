@@ -225,6 +225,11 @@ assert(clockAt && clockAt.time === "10:00", "@ 10 AM still imports as 10:00, got
 assert(clockAt && clockAt.description === "at 10 AM Train", "a leading clock @ still reads as at, got " + JSON.stringify(clockAt && clockAt.description));
 assert(clockAt && clockAt.location === "Train", "Train still resolves, got " + JSON.stringify(clockAt && clockAt.location));
 
+var mixedExport = api.parseFreeformEvents("Trip 2027\n2027-06-03 | Time: 13:50 | Location: Madrid | Fly to Madrid")[0];
+assert(mixedExport && mixedExport.description === "Fly to Madrid", "an unlabeled activity on an export line is kept, got " + JSON.stringify(mixedExport && mixedExport.description));
+assert(mixedExport && mixedExport.location === "Madrid" && mixedExport.time === "13:50", "a mixed export line keeps the city and time");
+assert(mixedExport && mixedExport.description !== "Imported event", "a mixed export line is not saved as Imported event");
+
 var exportedEmail = api.parseFreeformEvents("Trip 2027\n2027-06-03 | Location: Madrid | Description: Email hotels@radisson.com | Notes: a@b.com")[0];
 assert(exportedEmail && exportedEmail.description === "Email hotels@radisson.com", "export lines keep @ in the description, got " + JSON.stringify(exportedEmail && exportedEmail.description));
 assert(exportedEmail && exportedEmail.notes === "a@b.com", "export lines keep @ in notes, got " + JSON.stringify(exportedEmail && exportedEmail.notes));
