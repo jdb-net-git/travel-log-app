@@ -151,6 +151,23 @@ var fenced = [
 var fencedEvents = api.parseFreeformEvents(api.prepareAiItinerary(fenced));
 assert(fencedEvents.length === 1 && fencedEvents[0].trip === "Spain 2027 Trip" && fencedEvents[0].time === "13:50" && fencedEvents[0].location === "LAX", "Bold numbered lines inside a code fence still import");
 
+var mixedLabel = [
+  "Spain 2027 Trip",
+  "2027-05-03 | Time: 13:50 | Location: LAX | Fly to Madrid",
+  "2027-05-03 | Time: 22:00 | Madrid | Description: Arrive Madrid | Hotel: Radisson"
+].join("\n");
+var mixedEvents = api.parseFreeformEvents(api.prepareAiItinerary(mixedLabel));
+assert(mixedEvents.length === 2, "A mixed labeled itinerary imports two events");
+assert(mixedEvents[0] && mixedEvents[0].description === "Fly to Madrid" && mixedEvents[0].location === "LAX" && mixedEvents[0].time === "13:50", "An unlabeled activity after Location is kept, got " + JSON.stringify(mixedEvents[0] && mixedEvents[0].description));
+assert(mixedEvents[1] && mixedEvents[1].description === "Arrive Madrid" && mixedEvents[1].location === "Madrid", "An unlabeled city before Description is kept, got " + JSON.stringify(mixedEvents[1] && mixedEvents[1].location));
+assert(mixedEvents[0] && mixedEvents[0].description !== "Imported event", "A mixed labeled line is not saved as Imported event");
+
+var lowerLabel = api.parseFreeformEvents("Spain 2027 Trip\n2027-05-04 | time: 13:50 | location: Madrid | description: Arrive Madrid");
+assert(lowerLabel.length === 1 && lowerLabel[0].description === "Arrive Madrid" && lowerLabel[0].location === "Madrid" && lowerLabel[0].time === "13:50", "Lowercase export labels still import the activity");
+
+var unlabeledPipe = api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\n2027-05-03 | 13:50 | LAX | Fly to Madrid"));
+assert(unlabeledPipe.length === 1 && unlabeledPipe[0].time === "13:50" && unlabeledPipe[0].location === "LAX" && unlabeledPipe[0].description === "Fly to Madrid", "An unlabeled pipe row still imports through the table path");
+
 var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. On May 6, 2027 at 10:00 AM take the train to Bilbao.";
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
