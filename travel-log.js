@@ -17,6 +17,8 @@
   var addTripDraft = null;
   var applyLocked = false;
   var saveQueue = Promise.resolve(true);
+  var knownUpdatedAt = 0;
+  var lastSaveFailure = "";
 
   function sampleEntries() {
     return [
@@ -877,7 +879,7 @@
         if (actionId === modalActionId) closeModal();
         render();
         if (saved === false) {
-          showMessage("Storage Full", "The browser rejected storing this change. Free some site storage, then save again before leaving this page.");
+          showSaveFailure();
         }
       });
     }).catch(function () {
@@ -1840,7 +1842,7 @@
       "",
       "This means edits survive refreshes on the same browser/device, but data is not shared across devices or stored on the web server.",
       "",
-      "Links and attachments are stored inside the same browser data. Attachments use data URLs. The app uses IndexedDB as the more durable store for larger mobile restores, and keeps localStorage compatibility where available. Use `BACKUP` to move entries, links, and attachments between PC, iOS, and Android browsers.",
+      "Links and attachments are stored inside the same browser data. Attachments use data URLs. The app uses IndexedDB as the more durable store for larger mobile restores, and keeps localStorage compatibility where available. If another tab has already saved a newer itinerary, this tab keeps that newer copy instead of writing an older one. Use `BACKUP` to move entries, links, and attachments between PC, iOS, and Android browsers.",
       "",
       "The app does not automatically change saved trip names or dates. It uses saved browser data as-is, or loads the built-in 2027 sample itinerary when no saved data exists.",
       "",
@@ -1879,7 +1881,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
@@ -2088,8 +2090,10 @@
         entries = indexedState.entries;
         tripResources = indexedState.tripResources || {};
         appSettings = indexedState.appSettings || defaultSettings();
+        knownUpdatedAt = Number(indexedState.updatedAt || 0);
         loadedFromStorage = true;
       } else if (choice === "local") {
+        knownUpdatedAt = Number(localState.updatedAt || 0);
         loadedFromStorage = true;
       }
       storageWritable = true;
@@ -2098,6 +2102,7 @@
       storageWritable = false;
       if (localState.entries) {
         entries = localState.entries;
+        knownUpdatedAt = Number(localState.updatedAt || 0);
         loadedFromStorage = true;
       } else {
         entries = [];
@@ -2125,9 +2130,56 @@
       if (!applyLocked) closeModal();
       render();
       if (saved === false) {
-        showMessage("Storage Full", "The browser rejected storing this change. Free some site storage, then save again before leaving this page.");
+        showSaveFailure();
       }
       return saved;
+    });
+  }
+
+  function showSaveFailure() {
+    if (lastSaveFailure === "stale") {
+      showMessage("Newer Trips Kept", "Another tab saved a newer itinerary. This page now shows that copy. Make the change again if you still need it.");
+      return;
+    }
+    showMessage("Storage Full", "The browser rejected storing this change. Free some site storage, then save again before leaving this page.");
+  }
+
+  function readStoredUpdatedAt() {
+    var localAt = 0;
+    try {
+      var meta = JSON.parse(localStorage.getItem(storageMetaKey) || "{}");
+      localAt = Number(meta.updatedAt || 0);
+    } catch (error) {
+      localAt = 0;
+    }
+    return loadIndexedState().then(function (indexedState) {
+      return Math.max(localAt, Number(indexedState && indexedState.updatedAt || 0));
+    }, function () {
+      return localAt;
+    });
+  }
+
+  function adoptStoredSnapshot() {
+    var localSnapshot = loadLocalState();
+    return loadIndexedState().then(function (indexedState) {
+      var choice = chooseStoredState(localSnapshot, indexedState);
+      if (choice === "indexed") {
+        entries = indexedState.entries;
+        tripResources = indexedState.tripResources || {};
+        appSettings = indexedState.appSettings || defaultSettings();
+        knownUpdatedAt = Number(indexedState.updatedAt || 0);
+      } else if (choice === "local" && localSnapshot.entries) {
+        entries = localSnapshot.entries;
+        tripResources = localSnapshot.tripResources || {};
+        appSettings = localSnapshot.appSettings || defaultSettings();
+        knownUpdatedAt = Number(localSnapshot.updatedAt || 0);
+      }
+    }, function () {
+      if (!localSnapshot.entries) return;
+      entries = localSnapshot.entries;
+      tripResources = localSnapshot.tripResources || {};
+      appSettings = localSnapshot.appSettings || defaultSettings();
+      knownUpdatedAt = Number(localSnapshot.updatedAt || 0);
     });
   }
 
@@ -2144,10 +2196,36 @@
       appSettings: normalizeSettings(appSettings),
       updatedAt: Date.now()
     };
-    var localOk = writeLocalState(state);
-    return enqueueIndexedWrite(state).then(function (indexedOk) {
-      return localOk || indexedOk;
+    var write = saveQueue.then(function () {
+      return readStoredUpdatedAt().then(function (storedAt) {
+        if (storedAt > Number(knownUpdatedAt || 0)) {
+          return adoptStoredSnapshot().then(function () {
+            lastSaveFailure = "stale";
+            render();
+            return false;
+          });
+        }
+        lastSaveFailure = "";
+        var localOk = writeLocalState(state);
+        return saveIndexedState(state).then(function () {
+          knownUpdatedAt = state.updatedAt;
+          return true;
+        }, function () {
+          if (localOk) {
+            knownUpdatedAt = state.updatedAt;
+            return true;
+          }
+          lastSaveFailure = "full";
+          return false;
+        });
+      });
     });
+    saveQueue = write.then(function (saved) {
+      return saved;
+    }, function () {
+      return false;
+    });
+    return write;
   }
 
   function writeLocalState(state) {

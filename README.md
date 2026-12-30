@@ -70,7 +70,7 @@ travel-log-entries-v1
 
 This means edits survive refreshes on the same browser/device, but data is not shared across devices or stored on the web server.
 
-Links and attachments are stored inside the same browser data. Attachments use data URLs. The app uses IndexedDB as the more durable store for larger mobile restores, and keeps localStorage compatibility where available. Use `BACKUP` to move entries, links, and attachments between PC, iOS, and Android browsers.
+Links and attachments are stored inside the same browser data. Attachments use data URLs. The app uses IndexedDB as the more durable store for larger mobile restores, and keeps localStorage compatibility where available. If another tab has already saved a newer itinerary, this tab keeps that newer copy instead of writing an older one. Use `BACKUP` to move entries, links, and attachments between PC, iOS, and Android browsers.
 
 The app does not automatically change saved trip names or dates. It uses saved browser data as-is, or loads the built-in 2027 sample itinerary when no saved data exists.
 
@@ -109,7 +109,7 @@ http://your-server/travel-log/
 When changing `travel-log.js`, bump the script version in `index.html`, for example:
 
 ```html
-<script src="./travel-log.js?v=71" defer></script>
+<script src="./travel-log.js?v=72" defer></script>
 ```
 
 This helps browsers load the newest script instead of using a cached copy.
