@@ -28,7 +28,7 @@ index.html
 The current app script is loaded with a cache-busting query string:
 
 ```html
-<script src="./travel-log.js?v=71" defer></script>
+<script src="./travel-log.js?v=72" defer></script>
 ```
 
 When changing `travel-log.js`, bump the version number in `index.html` so browsers pick up the latest script. `place.html` loads `place.js?v=4`; bump that when `place.js` changes.
@@ -47,7 +47,7 @@ This means:
 - Links and attachments are stored in browser data. Attachments are data URLs. IndexedDB is the durable path for larger mobile restores because localStorage can reject larger attachment backups on iOS.
 - A redraw, including search, does not write storage. Writes happen from an edit, import, restore, settings change, or the first save of the sample itinerary when the browser has no stored trips.
 - If IndexedDB cannot be read, the app shows the last local copy, or an empty list, and does not write. Edits stay blocked so a failed load cannot replace saved trips with the sample itinerary.
-- IndexedDB writes are queued. An older snapshot cannot commit after a newer one. A localStorage quota failure rolls the local keys back together.
+- IndexedDB writes are queued. An older snapshot cannot commit after a newer one. A save from a tab that is behind another tab's newer itinerary is refused, and the newer trips stay. A localStorage quota failure rolls the local keys back together.
 - Cancelling a save or restore drops that in-flight change. A restore cancelled while its write is still committing is rolled back.
 - Renaming a trip onto an existing name keeps both trips' links and attachments.
 - A trip that still has links or attachments stays on the itinerary after its last event is deleted.

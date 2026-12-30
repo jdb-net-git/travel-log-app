@@ -444,33 +444,60 @@ app.waitReady().then(function () {
     "2027-06-01 | Location: Madrid | Description: Added stop"
   ].join("\n");
   app.click("import-file-add");
-  assert(savedEntries(stored).length === 3, "add import keeps existing events, got " + savedEntries(stored).length);
-  assert(savedTrips(stored)["Alaska Trip"].attachments[0].name === "boarding-pass.txt", "add import keeps other trip files");
-  assert(savedTrips(stored)["Spain 2027 Trip"].attachments[0].name === "passport.txt", "add import keeps that trip's files");
+  return waitFor(function () {
+    return savedEntries(stored).length === 3;
+  }).then(function () {
+    assert(savedEntries(stored).length === 3, "add import keeps existing events, got " + savedEntries(stored).length);
+    assert(savedTrips(stored)["Alaska Trip"].attachments[0].name === "boarding-pass.txt", "add import keeps other trip files");
+    assert(savedTrips(stored)["Spain 2027 Trip"].attachments[0].name === "passport.txt", "add import keeps that trip's files");
 
-  app.sandbox.pendingImportFileText = [
-    "Spain 2027 Trip",
-    "2027-06-01 | Location: Madrid | Description: Revised arrival"
-  ].join("\n");
-  app.click("import-file-replace");
-  var warning = app.shown[0] ? app.shown[0].innerHTML : "";
-  assert(warning.indexOf("links, and attachments") !== -1, "replace confirmation names links and attachments, got " + warning);
-  assert(savedEntries(stored).length === 3, "the confirmation step does not import yet, got " + savedEntries(stored).length);
+    app.sandbox.pendingImportFileText = [
+      "Spain 2027 Trip",
+      "2027-06-01 | Location: Madrid | Description: Revised arrival"
+    ].join("\n");
+    app.click("import-file-replace");
+    var warning = app.shown[0] ? app.shown[0].innerHTML : "";
+    assert(warning.indexOf("links, and attachments") !== -1, "replace confirmation names links and attachments, got " + warning);
+    assert(savedEntries(stored).length === 3, "the confirmation step does not import yet, got " + savedEntries(stored).length);
 
-  app.click("confirm-import-file-replace");
-  var entries = savedEntries(stored);
-  var trips = savedTrips(stored);
-  assert(entries.length === 1 && entries[0].description === "Revised arrival", "replace import keeps only the file's events, got " + entries.map(function (item) { return item.description; }).join(","));
-  assert(!entries[0].attachments.length, "replace import drops old event attachments");
-  assert(Object.keys(trips).length === 0, "replace import drops trip files for every trip, got " + Object.keys(trips).join(","));
-  assert(JSON.parse(stored[storageKey + "-settings"]).descriptionSearchMethod === "gemini", "replace import keeps app settings");
+    app.click("confirm-import-file-replace");
+    return waitFor(function () {
+      return savedEntries(stored).length === 1;
+    });
+  }).then(function () {
+    var entries = savedEntries(stored);
+    var trips = savedTrips(stored);
+    assert(entries.length === 1 && entries[0].description === "Revised arrival", "replace import keeps only the file's events, got " + entries.map(function (item) { return item.description; }).join(","));
+    assert(!entries[0].attachments.length, "replace import drops old event attachments");
+    assert(Object.keys(trips).length === 0, "replace import drops trip files for every trip, got " + Object.keys(trips).join(","));
+    assert(JSON.parse(stored[storageKey + "-settings"]).descriptionSearchMethod === "gemini", "replace import keeps app settings");
 
-  if (failures) {
-    console.error(failures + " failed");
-    process.exit(1);
-  }
-  console.log("all passed");
+    if (failures) {
+      console.error(failures + " failed");
+      process.exit(1);
+    }
+    console.log("all passed");
+  });
 }).catch(function (error) {
   console.error(error);
   process.exit(1);
 });
+
+function waitFor(check) {
+  return new Promise(function (resolve, reject) {
+    var tries = 0;
+    function tick() {
+      if (check()) {
+        resolve();
+        return;
+      }
+      tries += 1;
+      if (tries > 40) {
+        reject(new Error("import save did not finish"));
+        return;
+      }
+      setTimeout(tick, 5);
+    }
+    tick();
+  });
+}

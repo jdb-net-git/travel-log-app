@@ -225,16 +225,39 @@ app.waitReady().then(function () {
   assert(entries().length === 2 && Object.keys(trips()).length === 1, "the right code without the checkbox does not erase data");
 
   app.confirm(code.toLowerCase(), true);
-  assert(entries().length === 0, "the code and checkbox together clear events, got " + entries().length);
-  assert(Object.keys(trips()).length === 0, "the code and checkbox together clear trip files");
-  assert(JSON.parse(stored[storageKey + "-settings"]).descriptionSearchMethod === "gemini", "Clear All keeps app settings");
+  return waitFor(function () {
+    return entries().length === 0;
+  }).then(function () {
+    assert(entries().length === 0, "the code and checkbox together clear events, got " + entries().length);
+    assert(Object.keys(trips()).length === 0, "the code and checkbox together clear trip files");
+    assert(JSON.parse(stored[storageKey + "-settings"]).descriptionSearchMethod === "gemini", "Clear All keeps app settings");
 
-  if (failures) {
-    console.error(failures + " failed");
-    process.exit(1);
-  }
-  console.log("all passed");
+    if (failures) {
+      console.error(failures + " failed");
+      process.exit(1);
+    }
+    console.log("all passed");
+  });
 }).catch(function (error) {
   console.error(error);
   process.exit(1);
 });
+
+function waitFor(check) {
+  return new Promise(function (resolve, reject) {
+    var tries = 0;
+    function tick() {
+      if (check()) {
+        resolve();
+        return;
+      }
+      tries += 1;
+      if (tries > 40) {
+        reject(new Error("clear all did not finish saving"));
+        return;
+      }
+      setTimeout(tick, 5);
+    }
+    tick();
+  });
+}
