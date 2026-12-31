@@ -1360,8 +1360,14 @@
     if (text.length < 3 || text.length > 60) return "";
     if (aiFindDate(text, 2027) || aiClock(text)) return "";
     if (/[.!?]/.test(text)) return "";
-    if (/\b20\d{2}\b/.test(text) && text.split(/\s+/).length <= 8) return text;
-    return "";
+    if (!/\b20\d{2}\b/.test(text) || text.split(/\s+/).length > 8) return "";
+    // Keep names such as "QA Flight 2027 Trip". Reject event lines that only
+    // look like titles because they contain a 20xx flight, room, or year.
+    if (/\b(?:trip|itinerary|vacation|holiday|cruise)\b/i.test(text)) return text;
+    if (/^(?:flight|flights|flt|train|hotel|stay|room|dinner|lunch|breakfast|tour|taxi)\b/i.test(text)) return "";
+    if (/\b(?:fly|flies|depart|departs|departing|departure|arrive|arrives|arriving|arrival|board|boards|boarding|stay|stays|staying|visit|visits|check[- ]?in)\b/i.test(text)) return "";
+    if (/\b(?:to|from)\b/i.test(text)) return "";
+    return text;
   }
 
   function aiTableCells(line) {
@@ -1879,7 +1885,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=73\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",

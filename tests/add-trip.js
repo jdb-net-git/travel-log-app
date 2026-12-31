@@ -129,6 +129,23 @@ assert(prettyEvents[1].date === "2027-05-03" && prettyEvents[1].time === "22:30"
 assert(prettyEvents[2].date === "2027-05-06" && prettyEvents[2].time === "10:00", "The next dated day is a separate event");
 assert(prettyEvents[0].description.indexOf("not booked") !== -1, "Not-booked wording stays in the description");
 
+var numberedEvents = [
+  "QA Flight 2027 Trip",
+  "May 3, 2027",
+  "Flight 2045 departs LAX",
+  "Stay in room 2012",
+  "AA 2045 LAX to Madrid",
+  "Dinner in Madrid"
+].join("\n");
+var numberedImported = api.parseFreeformEvents(api.prepareAiItinerary(numberedEvents));
+assert(numberedImported.length === 4, "Flight, room, and route lines with 20xx numbers stay events, got " + numberedImported.length);
+assert(numberedImported.every(function (event) { return event.trip === "QA Flight 2027 Trip" && event.date === "2027-05-03"; }), "Those numbered lines stay on the trip and day heading");
+assert(numberedImported[0].description.indexOf("Flight 2045") !== -1, "A flight number line is kept");
+assert(numberedImported[1].description.indexOf("room 2012") !== -1, "A room number line is kept");
+assert(numberedImported[2].description.indexOf("AA 2045") !== -1, "An airline route line with a 20xx number is kept");
+assert(numberedImported[3].description.indexOf("Dinner in Madrid") !== -1, "The following dinner is still imported");
+assert(api.parseFreeformEvents(api.prepareAiItinerary("Spain 2027 Trip\nMay 3, 2027\nFly LAX to Madrid"))[0].trip === "Spain 2027 Trip", "A trip title with a year is still the trip name");
+
 var table = [
   "Lisbon 2028 Trip",
   "",
