@@ -155,6 +155,32 @@ var prose = "Spain 2027 Trip. On May 3, 2027 at 1:50 PM fly from LAX to Madrid. 
 var proseEvents = api.parseFreeformEvents(api.prepareAiItinerary(prose));
 assert(proseEvents.length === 2 && proseEvents[0].date === "2027-05-03" && proseEvents[0].time === "13:50" && proseEvents[1].date === "2027-05-06" && proseEvents[1].time === "10:00", "A paragraph with a date in each sentence imports");
 
+var bookingYear = [
+  "Lisbon Trip",
+  "June 1",
+  "Fly to Lisbon",
+  "Dinner, booking 2044",
+  "Walk the castle"
+].join("\n");
+var bookingEvents = api.parseFreeformEvents(api.prepareAiItinerary(bookingYear));
+var currentYear = String(new Date().getFullYear());
+assert(bookingEvents.length >= 3, "A booking number does not drop the Lisbon events, got " + bookingEvents.length);
+assert(bookingEvents.every(function (event) { return event.date.indexOf(currentYear + "-06-01") === 0; }), "A booking number such as 2044 is not used as the trip year, got " + JSON.stringify(bookingEvents.map(function (event) { return event.date + " " + event.description; })));
+
+var datedYear = [
+  "Lisbon Trip",
+  "June 1",
+  "Fly to Lisbon",
+  "Dinner, booking 2044",
+  "June 2, 2028 Walk the castle"
+].join("\n");
+var datedYearEvents = api.parseFreeformEvents(api.prepareAiItinerary(datedYear));
+assert(datedYearEvents.some(function (event) { return event.date === "2028-06-01" && /Fly to Lisbon/.test(event.description); }), "A year written on a later date still applies to earlier June days, got " + JSON.stringify(datedYearEvents.map(function (event) { return event.date + " " + event.description; })));
+assert(datedYearEvents.some(function (event) { return event.date === "2028-06-02"; }), "The dated June 2 line stays in 2028");
+
+var titledYear = api.parseFreeformEvents(api.prepareAiItinerary("Lisbon 2027 Trip\nJune 1\nFlight 2045 to Lisbon\nDinner, booking 2044"));
+assert(titledYear.length >= 1 && titledYear.every(function (event) { return event.date.indexOf("2027-06-01") === 0; }), "A trip title year wins over a flight or booking number, got " + JSON.stringify(titledYear.map(function (event) { return event.date + " " + event.description; })));
+
 var tipAt = page.indexOf('id="ai-tip"');
 var tripsAt = page.indexOf('class="trips"');
 var searchAt = page.indexOf('class="search"');
