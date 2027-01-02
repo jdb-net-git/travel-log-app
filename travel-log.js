@@ -1339,18 +1339,35 @@
     return /:\s*$/.test(line) && !aiFindDate(line, 0) && line.length < 80 && !/\b20\d{2}\b/.test(line);
   }
 
+  function aiYearFromDateText(text) {
+    var source = String(text || "");
+    var month = aiMonthPattern();
+    var iso = source.match(/\b(20\d{2})-\d{1,2}-\d{1,2}\b/);
+    if (iso) return Number(iso[1]);
+    var ymd = source.match(/\b(20\d{2})[/.]\d{1,2}[/.]\d{1,2}\b/);
+    if (ymd) return Number(ymd[1]);
+    var named = source.match(new RegExp("\\b(?:" + month + ")\\.?\\s+(?:\\d{1,2}(?:st|nd|rd|th)?(?!\\d)(?:,)?\\s+)?((?:19|20)\\d{2})\\b", "i"));
+    if (named) return Number(named[1]);
+    var dmy = source.match(new RegExp("\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:" + month + ")\\.?(?:,)?\\s+((?:19|20)\\d{2})\\b", "i"));
+    if (dmy) return Number(dmy[1]);
+    var slash = source.match(/\b\d{1,2}[\/.\-]\d{1,2}[\/.\-](20\d{2})\b/);
+    if (slash) return Number(slash[1]);
+    return 0;
+  }
+
   function aiYearHint(lines) {
     var index;
     var title;
     var match;
+    var datedYear;
     for (index = 0; index < lines.length; index += 1) {
       title = aiTripTitle(lines[index]);
       match = title && title.match(/\b(20\d{2})\b/);
       if (match) return Number(match[1]);
     }
     for (index = 0; index < lines.length; index += 1) {
-      match = lines[index].match(/\b(20\d{2})\b/);
-      if (match) return Number(match[1]);
+      datedYear = aiYearFromDateText(lines[index]);
+      if (datedYear) return datedYear;
     }
     return new Date().getFullYear();
   }
@@ -1879,7 +1896,7 @@
       "When changing `travel-log.js`, bump the script version in `index.html`, for example:",
       "",
       "```html",
-      "<script src=\"./travel-log.js?v=71\" defer></script>",
+      "<script src=\"./travel-log.js?v=72\" defer></script>",
       "```",
       "",
       "This helps browsers load the newest script instead of using a cached copy.",
